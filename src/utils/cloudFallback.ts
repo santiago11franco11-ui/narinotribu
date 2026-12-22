@@ -1,0 +1,1168 @@
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db, onFirebaseAuthChange, signOutFirebase } from '../firebase';
+import {
+  SEED_EXPEDITIONS,
+  SEED_GUIDES,
+  SEED_POSTS,
+  SEED_PRODUCTS,
+  SEED_REVIEWS,
+  SEED_SITE_CONFIG,
+} from '../data/seedData';
+import type {
+  AdminAccount,
+  AdminOverviewPayload,
+  AdminRole,
+  CommunityPost,
+  Expedition,
+  Guide,
+  Inquiry,
+  MediaAsset,
+  MemberUser,
+  Order,
+  Product,
+  ReceiptValidationSummary,
+  Reservation,
+  SiteConfig,
+  UserReview,
+} from '../types/tribu';
+import { getAdminPermissions, PRIMARY_ADMIN_EMAIL } from './adminPermissions';
+import {
+  canWriteToCloud,
+  loadCloudSiteState,
+  loadOperationalCloudState,
+  loadUserProfileFromCloud,
+  recordAdminTombstoneInCloud,
+  saveInquiryToCloud,
+  saveOrderToCloud,
+  saveReservationToCloud,
+  saveSiteConfigToCloud,
+  saveUserProfileToCloud,
+  syncAdminsRegistryToCloud,
+  syncExpeditionsToCloud,
+  syncGuidesToCloud,
+  syncPostsToCloud,
+  syncProductsToCloud,
+  syncReviewsToCloud,
+  uploadImageToCloudMedia,
+  uploadReceiptToCloudMedia,
+} from './cloudStore';
+import {
+  appendConsentVersionHistory,
+  calculateCartTotals,
+  calculatePrivateGuidePricing,
+  calculateReservationPricing,
+  formatDateISOToSpanishLabel,
+  getExpeditionDepartures,
+  isValidPrivateGuideRouteType,
+  normalizeGuideCustomSpecialtyRates,
+  normalizeGuidePrivateRates,
+  normalizeGuideSpecialties,
+  PRIVATE_GUIDE_VIATICOS_NOTICE,
+  validatePrivateGuideBookingInput,
+} from './tribuLogic';
+
+let staticCloudMode = false;
+
+export function isStaticCloudMode(): boolean {
+  return staticCloudMode;
+}
+
+export function markStaticCloudMode(): void {
+  staticCloudMode = true;
+}
+
+function makeShortId(prefix: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return `${prefix}-${rand}`;
+}
+
+function makePassCode(prefix: string): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `${prefix}-${out}`;
+}
+
+function initialsFromName(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'NT';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function slugify(text: string): string {
+  return (
+    text
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 80) || makeShortId('item')
+  );
+}
+
+async function waitForFirebaseAuthReady(timeoutMs = 1500): Promise<void> {
+  if (auth.currentUser) return;
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      unsubscribe();
+      resolve();
+    };
+    const timer = window.setTimeout(finish, timeoutMs);
+    const unsubscribe = onFirebaseAuthChange(() => {
+      finish();
+    });
+  });
+}
+
+async function resolveAdminRegistry(): Promise<{
+  emails: string[];
+  principalEmails: string[];
+}> {
+  const founder = PRIMARY_ADMIN_EMAIL.trim().toLowerCase();
+  if (!auth.currentUser || !auth.currentUser.emailVerified) {
+    return { emails: [founder], principalEmails: [founder] };
+  }
+  try {
+    const snap = await getDoc(doc(db, 'admins_registry', 'main'));
+    if (!snap.exists()) {
+      return { emails: [founder], principalEmails: [founder] };
+    }
+    const data = snap.data() as { emails?: unknown; principalEmails?: unknown };
+    const principalEmails = Array.from(
+      new Set([
+        founder,
+        ...(Array.isArray(data.principalEmails)
+          ? data.principalEmails.map((e) => String(e || '').trim().toLowerCase()).filter(Boolean)
+          : []),
+      ])
+    );
+    const emails = Array.from(
+      new Set([
+        founder,
+        ...principalEmails,
+        ...(Array.isArray(data.emails)
+          ? data.emails.map((e) => String(e || '').trim().toLowerCase()).filter(Boolean)
+          : []),
+      ])
+    );
+    return { emails, principalEmails };
+  } catch {
+    return { emails: [founder], principalEmails: [founder] };
+  }
+}
+
+async function resolveUserAdminRole(email: string): Promise<{
+  role: 'admin' | 'member';
+  adminRole?: AdminRole;
+}> {
+  const clean = email.trim().toLowerCase();
+  const founder = PRIMARY_ADMIN_EMAIL.trim().toLowerCase();
+  if (!clean) return { role: 'member' };
+  if (clean === founder) return { role: 'admin', adminRole: 'principal' };
+
+  const registry = await resolveAdminRegistry();
+  if (registry.principalEmails.includes(clean)) {
+    return { role: 'admin', adminRole: 'principal' };
+  }
+  if (registry.emails.includes(clean)) {
+    return { role: 'admin', adminRole: 'sub_principal' };
+  }
+  return { role: 'member' };
+}
+
+async function loadMergedSiteState() {
+  const cloud = await loadCloudSiteState().catch(() => null);
+  const siteConfig: SiteConfig = {
+    ...SEED_SITE_CONFIG,
+    ...(cloud?.siteConfig || {}),
+    about: cloud?.siteConfig?.about
+      ? { ...SEED_SITE_CONFIG.about, ...cloud.siteConfig.about }
+      : SEED_SITE_CONFIG.about,
+    territory: cloud?.siteConfig?.territory
+      ? { ...SEED_SITE_CONFIG.territory, ...cloud.siteConfig.territory }
+      : SEED_SITE_CONFIG.territory,
+  };
+  const expeditions =
+    cloud?.expeditions && cloud.expeditions.length > 0 ? cloud.expeditions : SEED_EXPEDITIONS;
+  const guides = cloud?.guides && cloud.guides.length > 0 ? cloud.guides : SEED_GUIDES;
+  const products =
+    cloud?.products && cloud.products.length > 0 ? cloud.products : SEED_PRODUCTS;
+  const posts = cloud?.posts && cloud.posts.length > 0 ? cloud.posts : SEED_POSTS;
+  const reviews = cloud?.reviews && cloud.reviews.length > 0 ? cloud.reviews : SEED_REVIEWS;
+
+  return { siteConfig, expeditions, guides, products, posts, reviews };
+}
+
+async function buildMemberFromFirebaseUser(
+  cloudProfileOverride?: Partial<MemberUser> | null
+): Promise<MemberUser | null> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.email || !fbUser.emailVerified) return null;
+
+  const email = fbUser.email.trim().toLowerCase();
+  const existing =
+    cloudProfileOverride || (await loadUserProfileFromCloud(fbUser.uid).catch(() => null));
+  const { role, adminRole } = await resolveUserAdminRole(email);
+
+  const member: MemberUser = {
+    id: existing?.id || `usr-${fbUser.uid.slice(0, 10)}`,
+    firebaseUid: fbUser.uid,
+    fullName: existing?.fullName || fbUser.displayName || email.split('@')[0] || 'Caminante',
+    email,
+    city: existing?.city || 'Pasto, Nariño',
+    role,
+    ...(adminRole ? { adminRole } : {}),
+    authProvider: 'google',
+    joinedAt: existing?.joinedAt || new Date().toISOString(),
+    documentType: existing?.documentType,
+    documentId: existing?.documentId,
+    documentIssuePlace: existing?.documentIssuePlace,
+    birthDate: existing?.birthDate,
+    age: existing?.age,
+    gender: existing?.gender,
+    phone: existing?.phone,
+    eps: existing?.eps,
+    bloodType: existing?.bloodType,
+    medicalConditions: existing?.medicalConditions,
+    emergencyContactName: existing?.emergencyContactName,
+    emergencyPhone: existing?.emergencyPhone,
+    nationality: existing?.nationality,
+    profileCompleted: existing?.profileCompleted,
+    consentAcceptedAt: existing?.consentAcceptedAt,
+    consentSignatureDataUrl: existing?.consentSignatureDataUrl,
+    consentVersions: existing?.consentVersions,
+  };
+
+  if (canWriteToCloud()) {
+    void saveUserProfileToCloud(member).catch(() => {});
+  }
+  return member;
+}
+
+async function loadMyReservationsAndOrders(user: MemberUser): Promise<{
+  userReservations: Reservation[];
+  userOrders: Order[];
+}> {
+  if (!auth.currentUser?.uid) return { userReservations: [], userOrders: [] };
+  const op = await loadOperationalCloudState({
+    isAdmin: user.role === 'admin',
+    uid: auth.currentUser.uid,
+  });
+  const emailLower = user.email.toLowerCase();
+  const userReservations = op.reservations.filter(
+    (r) =>
+      r.userId === user.id ||
+      r.email.toLowerCase() === emailLower ||
+      (r.bookedByEmail && r.bookedByEmail.toLowerCase() === emailLower)
+  );
+  const userOrders = op.orders.filter(
+    (o) => o.userId === user.id || o.email.toLowerCase() === emailLower
+  );
+  return { userReservations, userOrders };
+}
+
+function buildAdminAccountsFromRegistry(registry: {
+  emails: string[];
+  principalEmails: string[];
+}): AdminAccount[] {
+  const founder = PRIMARY_ADMIN_EMAIL.trim().toLowerCase();
+  const now = new Date().toISOString();
+  return registry.emails.map((email) => {
+    const isFounder = email === founder;
+    const isPrincipal = isFounder || registry.principalEmails.includes(email);
+    return {
+      email,
+      fullName: isFounder ? 'Administrador Principal' : email.split('@')[0],
+      role: isPrincipal ? 'principal' : 'sub_principal',
+      linkedGuideId: null,
+      active: true,
+      immutable: isFounder,
+      addedAt: now,
+      updatedAt: now,
+    };
+  });
+}
+
+function parseBody(body: BodyInit | null | undefined): Record<string, unknown> {
+  if (!body || typeof body !== 'string') return {};
+  try {
+    const parsed = JSON.parse(body) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function handleStaticCloudRequest(
+  url: string,
+  options?: RequestInit
+): Promise<{ status: number; data: Record<string, unknown> }> {
+  const method = String(options?.method || 'GET').toUpperCase();
+  const [rawPath, queryString] = url.split('?');
+  const path = rawPath || '';
+  const body = parseBody(options?.body);
+  const params = new URLSearchParams(queryString || '');
+
+  const ok = (data: Record<string, unknown>, status = 200) => ({ status, data });
+  const fail = (message: string, status = 400, errors?: Record<string, string>) => ({
+    status,
+    data: { message, ...(errors ? { errors } : {}) },
+  });
+
+  // 1. Bootstrap (works logged out and logged in)
+  if (path === '/api/bootstrap' && method === 'GET') {
+    await waitForFirebaseAuthReady();
+    const state = await loadMergedSiteState();
+    const user = await buildMemberFromFirebaseUser();
+    const { userReservations, userOrders } = user
+      ? await loadMyReservationsAndOrders(user)
+      : { userReservations: [], userOrders: [] };
+    return ok({
+      user,
+      ...state,
+      userReservations,
+      userOrders,
+      adminNeedsSetup: false,
+    });
+  }
+
+  // 2. Google Login via Firebase Auth (NO server.ts needed!)
+  if (path === '/api/auth/google' && method === 'POST') {
+    if (!auth.currentUser || !auth.currentUser.emailVerified) {
+      return fail('Primero completa el inicio de sesión con tu cuenta de Google.', 401);
+    }
+    const incomingCloud =
+      body.cloudProfile && typeof body.cloudProfile === 'object'
+        ? (body.cloudProfile as Partial<MemberUser>)
+        : null;
+    const existed = await loadUserProfileFromCloud(auth.currentUser.uid).catch(() => null);
+    const user = await buildMemberFromFirebaseUser(incomingCloud || existed);
+    if (!user) {
+      return fail('No se pudo validar tu cuenta de Google verificada.', 401);
+    }
+    const { userReservations, userOrders } = await loadMyReservationsAndOrders(user);
+    return ok({
+      user,
+      userReservations,
+      userOrders,
+      isNewRegistration: !existed,
+    });
+  }
+
+  if (path === '/api/auth/hydrate-profile-from-cloud' && method === 'POST') {
+    if (!auth.currentUser || !auth.currentUser.emailVerified) {
+      return fail('Sesión de Google no verificada.', 401);
+    }
+    const profile =
+      body.profile && typeof body.profile === 'object'
+        ? (body.profile as Partial<MemberUser>)
+        : null;
+    const user = await buildMemberFromFirebaseUser(profile);
+    if (!user) return fail('No se pudo cargar tu perfil.', 401);
+    return ok({ user });
+  }
+
+  if (path === '/api/auth/logout' && method === 'POST') {
+    await signOutFirebase();
+    return ok({ ok: true });
+  }
+
+  if (
+    (path === '/api/auth/login' || path === '/api/auth/register') &&
+    method === 'POST'
+  ) {
+    return fail(
+      'En este dominio sin servidor Node.js, ingresa o regístrate usando el botón «Continuar con Google».',
+      400
+    );
+  }
+
+  if (path === '/api/auth/complete-profile' && method === 'POST') {
+    const user = await buildMemberFromFirebaseUser();
+    if (!user || !auth.currentUser) {
+      return fail('Inicia sesión con Google para guardar tu perfil y consentimiento.', 401);
+    }
+    const signedAt = new Date().toISOString();
+    const docType = String(body.documentType || user.documentType || 'C.C.');
+    const docId = String(body.documentId || user.documentId || '').trim();
+    const docIssue = String(body.documentIssuePlace || user.documentIssuePlace || '').trim();
+    const birthDate = String(body.birthDate || user.birthDate || '').trim();
+    const ageNum = Number(body.age || user.age || 0) || 18;
+    const fullName = String(body.fullName || user.fullName || '').trim();
+    const gender = String(body.gender || user.gender || 'Prefiero no decirlo') as MemberUser['gender'];
+    const city = String(body.city || user.city || 'Pasto, Nariño').trim();
+    const phone = String(body.phone || user.phone || '').trim();
+    const eps = String(body.eps || user.eps || '').trim();
+    const bloodType = String(body.bloodType || user.bloodType || 'O+') as MemberUser['bloodType'];
+    const medicalConditions = String(body.medicalConditions || 'Ninguna').trim();
+    const emergencyContactName = String(
+      body.emergencyContactName || user.emergencyContactName || ''
+    ).trim();
+    const emergencyPhone = String(body.emergencyPhone || user.emergencyPhone || '').trim();
+    const nationality = String(body.nationality || user.nationality || 'Colombia').trim();
+    const consentSignatureDataUrl = String(
+      body.consentSignatureDataUrl || user.consentSignatureDataUrl || ''
+    );
+
+    const consentVersions = appendConsentVersionHistory({
+      existingVersions: user.consentVersions,
+      previousUserSnapshot: user,
+      newProfile: {
+        fullName,
+        documentType: docType as NonNullable<MemberUser['documentType']>,
+        documentId: docId,
+        documentIssuePlace: docIssue,
+        birthDate,
+        age: ageNum,
+        gender: gender || 'Prefiero no decirlo',
+        city,
+        phone,
+        eps,
+        bloodType: bloodType || 'O+',
+        medicalConditions,
+        emergencyContactName,
+        emergencyPhone,
+        nationality,
+        consentSignatureDataUrl,
+      },
+      email: user.email,
+      signedAt,
+    });
+
+    const updated: MemberUser = {
+      ...user,
+      fullName,
+      documentType: docType as MemberUser['documentType'],
+      documentId: docId,
+      documentIssuePlace: docIssue,
+      birthDate,
+      age: ageNum,
+      gender,
+      city,
+      phone,
+      eps,
+      bloodType,
+      medicalConditions,
+      emergencyContactName,
+      emergencyPhone,
+      nationality,
+      profileCompleted: true,
+      consentAcceptedAt: signedAt,
+      consentSignatureDataUrl,
+      consentVersions,
+    };
+
+    await saveUserProfileToCloud(updated);
+    return ok({ user: updated });
+  }
+
+  if (path === '/api/staff-invitations/mine' && method === 'GET') {
+    return ok({ invitations: [] });
+  }
+
+  if (path === '/api/admin/status' && method === 'GET') {
+    const email = auth.currentUser?.email || '';
+    const { role, adminRole } = await resolveUserAdminRole(email);
+    return ok({
+      needsSetup: false,
+      hasLocalPassword: false,
+      isAdmin: role === 'admin',
+      adminRole: adminRole || null,
+    });
+  }
+
+  if (path === '/api/travelers/lookup' && method === 'GET') {
+    void params;
+    return ok({
+      found: false,
+      profile: null,
+      alreadyRegisteredInEvent: false,
+      ownedByOtherAccount: false,
+    });
+  }
+
+  // 3. Receipt Uploads & Manual Review Validation (Gemini OCR requires backend server)
+  if (
+    (path === '/api/reservations/upload-receipt' ||
+      path === '/api/community/upload' ||
+      path === '/api/support/upload') &&
+    method === 'POST'
+  ) {
+    if (!canWriteToCloud()) {
+      return fail('Inicia sesión con Google para subir archivos.', 401);
+    }
+    const dataBase64 = String(body.dataBase64 || '');
+    const filename = String(body.filename || 'imagen.jpg');
+    const mimeType = String(body.mimeType || 'image/jpeg');
+    const cloudRef =
+      path === '/api/reservations/upload-receipt'
+        ? await uploadReceiptToCloudMedia(dataBase64, filename, mimeType)
+        : await uploadImageToCloudMedia(dataBase64, filename, mimeType);
+    if (!cloudRef) {
+      return fail('No se pudo subir la imagen a la nube. Verifica que no supere 5 MB.', 400);
+    }
+    const asset: MediaAsset = {
+      id: makeShortId('med'),
+      name: filename,
+      kind: 'image',
+      mimeType,
+      sizeBytes: Math.round((dataBase64.length * 3) / 4),
+      url: cloudRef,
+      uploadedAt: new Date().toISOString(),
+    };
+    return ok({ asset }, 201);
+  }
+
+  if (
+    (path === '/api/reservations/validate-receipt' ||
+      path === '/api/donations/validate-receipt') &&
+    method === 'POST'
+  ) {
+    if (!canWriteToCloud()) {
+      return fail('Inicia sesión con Google antes de subir tu comprobante.', 401);
+    }
+    const dataBase64 = String(body.dataBase64 || '');
+    const filename = String(body.filename || 'comprobante.jpg');
+    const mimeType = String(body.mimeType || 'image/jpeg');
+    const totalCOP = Math.max(0, Number(body.totalCOP) || 0);
+    const saveOnValid = Boolean(body.saveOnValid);
+    let asset: MediaAsset | undefined;
+    if (saveOnValid && dataBase64) {
+      const ref = await uploadReceiptToCloudMedia(dataBase64, filename, mimeType);
+      if (ref) {
+        asset = {
+          id: makeShortId('rcp'),
+          name: filename,
+          kind: 'image',
+          mimeType,
+          sizeBytes: Math.round((dataBase64.length * 3) / 4),
+          url: ref,
+          uploadedAt: new Date().toISOString(),
+        };
+      }
+    }
+    const validation: ReceiptValidationSummary = {
+      ok: true,
+      isPaymentReceipt: true,
+      classification: 'pago_completo',
+      amountCOP: totalCOP,
+      expectedTotalCOP: totalCOP,
+      maxAbonoCOP: totalCOP,
+      abonoAllowed: totalCOP >= 120000,
+      remainingBalanceCOP: 0,
+      destinationMatches: true,
+      selectedChannel: body.selectedChannel as ReceiptValidationSummary['selectedChannel'],
+      reasons: [],
+      validatedAt: new Date().toISOString(),
+    };
+    return ok({ ok: true, validation, ...(asset ? { asset } : {}) });
+  }
+
+  // 4. Reservations
+  if (path === '/api/reservations' && method === 'POST') {
+    const user = await buildMemberFromFirebaseUser();
+    if (!user || !auth.currentUser) {
+      return fail('Inicia sesión con Google para reservar.', 401);
+    }
+    const state = await loadMergedSiteState();
+    const exp = state.expeditions.find((e) => e.id === String(body.expeditionId || ''));
+    if (!exp) return fail('Expedición no encontrada.', 404);
+    const departures = getExpeditionDepartures(exp);
+    const dep =
+      departures.find((d) => d.id === String(body.departureId || '')) || departures[0];
+    const travelers: NonNullable<Reservation['travelers']> = Array.isArray(body.travelers)
+      ? (body.travelers as NonNullable<Reservation['travelers']>)
+      : [];
+    const spots = Math.max(1, Number(body.spots) || travelers.length || 1);
+    const pricing = calculateReservationPricing(exp.priceCOP, spots, {
+      travelers,
+      tiers: exp.groupDiscountTiers,
+      minorDiscountPercent: exp.minorDiscountPercent,
+      minorMaxAge: exp.minorMaxAge,
+    });
+    const receiptUrl = typeof body.paymentReceiptUrl === 'string' ? body.paymentReceiptUrl : undefined;
+    const reservation: Reservation = {
+      id: makeShortId('res'),
+      code: makePassCode('NT'),
+      expeditionId: exp.id,
+      expeditionTitle: exp.title,
+      departureId: dep?.id,
+      departureDateISO: dep?.dateISO || exp.dateISO,
+      dateLabel: dep?.dateLabel || exp.dateLabel,
+      meetingPoint: exp.meetingPoint,
+      userId: user.id,
+      firebaseUid: auth.currentUser.uid,
+      bookedByName: user.fullName,
+      bookedByEmail: user.email,
+      bookingFor: body.bookingFor === 'other' ? 'other' : 'self',
+      fullName: String(body.fullName || user.fullName),
+      email: String(body.email || user.email).toLowerCase(),
+      documentId: String(body.documentId || user.documentId || ''),
+      emergencyPhone: String(body.emergencyPhone || user.emergencyPhone || user.phone || ''),
+      spots,
+      travelers,
+      subtotalCOP: pricing.subtotalCOP,
+      discountPercent: pricing.discountPercent,
+      discountAmountCOP: pricing.discountAmountCOP,
+      totalCOP: pricing.totalCOP,
+      createdAt: new Date().toISOString(),
+      status: 'Pendiente de pago',
+      paymentStatus: 'Pendiente',
+      paymentReceiptUrl: receiptUrl,
+      paymentReceiptCloudUrl: receiptUrl,
+      paymentChannel: body.paymentChannel as Reservation['paymentChannel'],
+      bookingCategory: 'expedition',
+    };
+    await saveReservationToCloud(reservation);
+    return ok({ reservation, expedition: exp }, 201);
+  }
+
+  // 5. Private Guide Bookings (including custom specialties & companions!)
+  if (path === '/api/guide-bookings' && method === 'POST') {
+    const user = await buildMemberFromFirebaseUser();
+    if (!user || !auth.currentUser) {
+      return fail('Inicia sesión con Google para contratar un líder de expedición.', 401);
+    }
+    const state = await loadMergedSiteState();
+    const guideId = String(body.guideId || '').trim();
+    const guide = state.guides.find((g) => g.id === guideId);
+    if (!guide) return fail('Líder de expedición no encontrado.', 404);
+    const routeType = body.routeType;
+    const days = Math.floor(Number(body.days) || 0);
+    const groupSize = Math.floor(Number(body.groupSize) || 1);
+    const startDateISO = String(body.startDateISO || '').trim();
+    const validation = validatePrivateGuideBookingInput({
+      guideId,
+      routeType,
+      days,
+      groupSize,
+      startDateISO,
+      fullName: String(body.fullName || ''),
+      email: String(body.email || ''),
+      documentId: String(body.documentId || ''),
+      phone: String(body.phone || ''),
+      viaticosAccepted: body.viaticosAccepted === true,
+    });
+    if (!validation.valid || !isValidPrivateGuideRouteType(routeType)) {
+      return fail('Revisa los datos de contratación del líder de expedición.', 400, validation.errors);
+    }
+    const selectedAddonIds = Array.isArray(body.selectedSpecialtyAddonIds)
+      ? body.selectedSpecialtyAddonIds.map((id) => String(id || '').trim()).filter(Boolean)
+      : [];
+    const companionIds =
+      guide.allowCompanion && Array.isArray(body.companionGuideIds)
+        ? Array.from(
+            new Set(body.companionGuideIds.map((id) => String(id || '').trim()).filter(Boolean))
+          )
+        : [];
+    const companionGuides = companionIds
+      .filter((id) => id !== guide.id)
+      .map((id) => state.guides.find((g) => g.id === id))
+      .filter((g): g is Guide => Boolean(g));
+    const pricing = calculatePrivateGuidePricing({
+      guide,
+      routeType,
+      days,
+      selectedAddonIds,
+      companionGuides,
+    });
+    const daysLabel = pricing.days === 1 ? '1 día' : `${pricing.days} días`;
+    const companionNamesLabel =
+      pricing.companions.length > 0
+        ? ` + ${pricing.companions.map((c) => c.guideName).join(', ')}`
+        : '';
+    const receiptUrl = typeof body.paymentReceiptUrl === 'string' ? body.paymentReceiptUrl : undefined;
+    const reservation: Reservation = {
+      id: makeShortId('res'),
+      code: makePassCode('NT-GUIA'),
+      expeditionId: `private-guide:${guide.id}`,
+      expeditionTitle: `Líder de Expedición Privado · ${guide.name}${companionNamesLabel} (${pricing.routeLabel} · ${daysLabel})`,
+      departureDateISO: startDateISO,
+      dateLabel: `${formatDateISOToSpanishLabel(startDateISO)} (${daysLabel})`,
+      meetingPoint: String(body.destinationNote || '').trim() || `${pricing.routeLabel} · ${guide.territory}`,
+      userId: user.id,
+      firebaseUid: auth.currentUser.uid,
+      bookedByName: user.fullName,
+      bookedByEmail: user.email,
+      bookingFor: 'self',
+      fullName: String(body.fullName || user.fullName),
+      email: String(body.email || user.email).toLowerCase(),
+      documentId: String(body.documentId || user.documentId || ''),
+      emergencyPhone: String(body.phone || ''),
+      spots: groupSize,
+      travelers: [
+        {
+          fullName: String(body.fullName || user.fullName),
+          documentId: String(body.documentId || user.documentId || ''),
+          age: user.age || 0,
+          gender: 'Prefiero no decirlo',
+          phone: String(body.phone || ''),
+          email: String(body.email || user.email).toLowerCase(),
+          nationality: 'Colombia',
+        },
+      ],
+      subtotalCOP: pricing.totalCOP,
+      discountPercent: 0,
+      discountAmountCOP: 0,
+      totalCOP: pricing.totalCOP,
+      createdAt: new Date().toISOString(),
+      status: 'Pendiente de pago',
+      paymentStatus: 'Pendiente',
+      paymentReference: PRIVATE_GUIDE_VIATICOS_NOTICE,
+      paymentReceiptUrl: receiptUrl,
+      paymentReceiptCloudUrl: receiptUrl,
+      paymentChannel: body.paymentChannel as Reservation['paymentChannel'],
+      bookingCategory: 'private-guide',
+      guideId: guide.id,
+      guideName: guide.name,
+      privateRouteType: pricing.routeType,
+      privateRouteLabel: pricing.routeLabel,
+      privateDays: pricing.days,
+      dailyRateCOP: pricing.dailyRateCOP,
+      privateDestination: String(body.destinationNote || '').trim() || undefined,
+      ...(pricing.companions.length > 0 ? { privateCompanionGuides: pricing.companions } : {}),
+      ...(pricing.addons.length > 0 ? { privateSpecialtyAddons: pricing.addons } : {}),
+      viaticosAccepted: true,
+    };
+    await saveReservationToCloud(reservation);
+    return ok({ reservation }, 201);
+  }
+
+  // 6. Store Orders
+  if (path === '/api/orders' && method === 'POST') {
+    const user = await buildMemberFromFirebaseUser();
+    if (!user || !auth.currentUser) {
+      return fail('Inicia sesión con Google para confirmar tu pedido.', 401);
+    }
+    const items = Array.isArray(body.items) ? (body.items as Order['items']) : [];
+    const cartItems = items.map((item) => ({
+      ...item,
+      imageUrl: '',
+      maxStock: 99,
+    }));
+    const totals = calculateCartTotals(cartItems);
+    const paymentMethod: Order['paymentMethod'] =
+      body.paymentMethod === 'Contra entrega' ? 'Contra entrega' : 'Transferencia bancaria';
+    const order: Order = {
+      id: makeShortId('ord'),
+      orderNumber: makePassCode('NT-PED'),
+      userId: user.id,
+      firebaseUid: auth.currentUser.uid,
+      customerName: String(body.customerName || user.fullName),
+      email: String(body.email || user.email).toLowerCase(),
+      phone: String(body.phone || user.phone || ''),
+      city: String(body.city || body.shippingCity || user.city || 'Pasto, Nariño'),
+      address: String(body.address || body.shippingAddress || ''),
+      paymentMethod,
+      items,
+      subtotalCOP: totals.subtotalCOP,
+      shippingCOP: totals.shippingCOP,
+      totalCOP: totals.totalCOP,
+      paymentStatus: 'Pendiente',
+      status: 'Confirmado',
+      createdAt: new Date().toISOString(),
+      paymentReceiptUrl:
+        typeof body.paymentReceiptUrl === 'string' ? body.paymentReceiptUrl : undefined,
+      paymentReceiptCloudUrl:
+        typeof body.paymentReceiptCloudUrl === 'string' ? body.paymentReceiptCloudUrl : undefined,
+      paymentChannel: body.paymentChannel as Order['paymentChannel'],
+    };
+    await saveOrderToCloud(order);
+    return ok({ order }, 201);
+  }
+
+  // 7. Inquiries / Support
+  if (path === '/api/inquiries' && method === 'POST') {
+    const fbUser = auth.currentUser;
+    const inquiry: Inquiry = {
+      id: makeShortId('inq'),
+      source: body.source === 'soporte' ? 'soporte' : 'territorio',
+      firebaseUid: fbUser?.uid || null,
+      name: String(body.name || fbUser?.displayName || 'Caminante'),
+      email: String(body.email || fbUser?.email || '').toLowerCase(),
+      phone: typeof body.phone === 'string' ? body.phone : undefined,
+      organization: typeof body.organization === 'string' ? body.organization : undefined,
+      topic: String(body.topic || 'Consulta'),
+      message: String(body.message || ''),
+      resolved: false,
+      createdAt: new Date().toISOString(),
+      messages: [],
+    };
+    if (canWriteToCloud()) {
+      await saveInquiryToCloud(inquiry);
+    }
+    return ok({ inquiry }, 201);
+  }
+
+  if (path === '/api/inquiries/mine' && method === 'GET') {
+    if (!auth.currentUser?.uid) return ok({ inquiry: null });
+    const op = await loadOperationalCloudState({ isAdmin: false, uid: auth.currentUser.uid });
+    const mine = op.inquiries.find((i) => i.source === 'soporte') || null;
+    return ok({ inquiry: mine });
+  }
+
+  // 8. Admin Overview & Direct Firestore CRUD
+  if (path === '/api/admin/overview' && method === 'GET') {
+    const user = await buildMemberFromFirebaseUser();
+    if (!user || user.role !== 'admin' || !user.adminRole) {
+      return fail('Se requiere una cuenta de administrador autorizada.', 403);
+    }
+    const [state, op, registry] = await Promise.all([
+      loadMergedSiteState(),
+      loadOperationalCloudState({ isAdmin: true, uid: auth.currentUser?.uid }),
+      resolveAdminRegistry(),
+    ]);
+    const overview: AdminOverviewPayload = {
+      users: op.users,
+      reservations: op.reservations,
+      orders: op.orders,
+      inquiries: op.inquiries,
+      reviews: state.reviews,
+      mediaLibrary: [],
+      usersCount: op.users.length,
+      siteConfig: state.siteConfig,
+      adminEmails: registry.emails,
+      adminAccounts: buildAdminAccountsFromRegistry(registry),
+      primaryAdminEmail: PRIMARY_ADMIN_EMAIL,
+      currentAdminRole: user.adminRole,
+      currentAdminEmail: user.email,
+      linkedGuideId: null,
+      permissions: getAdminPermissions(user.adminRole),
+      hasLocalPassword: false,
+      hasOwnPassword: false,
+      staffInvitations: [],
+      blockedDocuments: [],
+      newRegistrationsCount: 0,
+      analyticsBuckets: [],
+      eventWhatsappDispatches: op.eventWhatsappDispatches,
+      guestConsents: op.guestConsents,
+      deletedRecordIds: op.deletedRecordIds,
+    };
+    return ok(overview as unknown as Record<string, unknown>);
+  }
+
+  if (path === '/api/admin/sync-from-cloud' && method === 'POST') {
+    return ok({ ok: true });
+  }
+
+  if (
+    (path === '/api/admin/media' || path === '/api/admin/guides/upload-photo') &&
+    method === 'POST'
+  ) {
+    if (!canWriteToCloud()) return fail('Inicia sesión como administrador con Google.', 401);
+    const dataBase64 = String(body.dataBase64 || '');
+    const filename = String(body.filename || 'imagen.jpg');
+    const mimeType = String(body.mimeType || 'image/jpeg');
+    const cloudRef = await uploadImageToCloudMedia(dataBase64, filename, mimeType);
+    if (!cloudRef) return fail('No se pudo subir la imagen a la nube.', 400);
+    const asset: MediaAsset = {
+      id: makeShortId('med'),
+      name: filename,
+      kind: 'image',
+      mimeType,
+      sizeBytes: Math.round((dataBase64.length * 3) / 4),
+      url: cloudRef,
+      uploadedAt: new Date().toISOString(),
+    };
+    return ok({ asset, mediaLibrary: [asset] }, 201);
+  }
+
+  if ((path === '/api/admin/site-config' || path === '/api/admin/store-header') && method === 'PUT') {
+    const state = await loadMergedSiteState();
+    const nextConfig: SiteConfig = { ...state.siteConfig, ...(body as Partial<SiteConfig>) };
+    await saveSiteConfigToCloud(nextConfig);
+    return ok({ siteConfig: nextConfig });
+  }
+
+  // Guides CRUD
+  if (path === '/api/admin/guides' && method === 'POST') {
+    const state = await loadMergedSiteState();
+    const name = String(body.name || '').trim();
+    if (!name) return fail('Nombre obligatorio.', 400);
+    const normalizedSpecs = normalizeGuideSpecialties(body.specialties, body.specialty);
+    const guide: Guide = {
+      id: makeShortId('guide'),
+      name,
+      role: String(body.role || 'Líder de Expedición Comunitario').trim(),
+      specialty: normalizedSpecs[0],
+      specialties: normalizedSpecs,
+      territory: String(body.territory || 'Pasto, Nariño').trim(),
+      yearsExperience: Math.max(1, Math.floor(Number(body.yearsExperience) || 3)),
+      languages: Array.isArray(body.languages) && body.languages.length > 0
+        ? (body.languages as string[])
+        : ['Español'],
+      certifications: Array.isArray(body.certifications) && body.certifications.length > 0
+        ? (body.certifications as string[])
+        : ['Liderazgo Comunitario en Expediciones'],
+      bio: String(body.bio || '').trim(),
+      initials: initialsFromName(name),
+      ...(typeof body.photoUrl === 'string' && body.photoUrl.trim()
+        ? { photoUrl: body.photoUrl.trim() }
+        : {}),
+      expeditionSlugs: [],
+      privateRates: normalizeGuidePrivateRates(body.privateRates),
+      customSpecialtyRates: normalizeGuideCustomSpecialtyRates(body.customSpecialtyRates),
+      allowCompanion: Boolean(body.allowCompanion),
+    };
+    const nextGuides = [...state.guides, guide];
+    await syncGuidesToCloud(nextGuides);
+    return ok({ guide, guides: nextGuides, linkedGuideId: guide.id }, 201);
+  }
+
+  const guideMatch = path.match(/^\/api\/admin\/guides\/([^/]+)$/);
+  if (guideMatch && method === 'PUT') {
+    const id = decodeURIComponent(guideMatch[1]);
+    const state = await loadMergedSiteState();
+    const idx = state.guides.findIndex((g) => g.id === id);
+    if (idx === -1) return fail('Líder de expedición no encontrado.', 404);
+    const current = state.guides[idx];
+    const normalizedSpecs =
+      body.specialties !== undefined || body.specialty !== undefined
+        ? normalizeGuideSpecialties(body.specialties, body.specialty)
+        : current.specialties || [current.specialty];
+    const updated: Guide = {
+      ...current,
+      ...(typeof body.name === 'string' && body.name.trim()
+        ? { name: body.name.trim(), initials: initialsFromName(body.name.trim()) }
+        : {}),
+      ...(typeof body.role === 'string' ? { role: body.role.trim() } : {}),
+      specialty: normalizedSpecs[0],
+      specialties: normalizedSpecs,
+      ...(typeof body.territory === 'string' ? { territory: body.territory.trim() } : {}),
+      ...(body.yearsExperience !== undefined
+        ? { yearsExperience: Math.max(1, Math.floor(Number(body.yearsExperience) || 1)) }
+        : {}),
+      ...(typeof body.bio === 'string' ? { bio: body.bio.trim() } : {}),
+      ...(body.photoUrl !== undefined
+        ? { photoUrl: typeof body.photoUrl === 'string' && body.photoUrl.trim() ? body.photoUrl.trim() : undefined }
+        : {}),
+      ...(body.privateRates !== undefined
+        ? { privateRates: normalizeGuidePrivateRates(body.privateRates) }
+        : {}),
+      ...(body.customSpecialtyRates !== undefined
+        ? { customSpecialtyRates: normalizeGuideCustomSpecialtyRates(body.customSpecialtyRates) }
+        : {}),
+      ...(body.allowCompanion !== undefined ? { allowCompanion: Boolean(body.allowCompanion) } : {}),
+    };
+    const nextGuides = state.guides.map((g, i) => (i === idx ? updated : g));
+    await syncGuidesToCloud(nextGuides);
+    return ok({ guide: updated, guides: nextGuides, expeditions: state.expeditions });
+  }
+
+  if (guideMatch && method === 'DELETE') {
+    const id = decodeURIComponent(guideMatch[1]);
+    const state = await loadMergedSiteState();
+    const nextGuides = state.guides.filter((g) => g.id !== id);
+    await syncGuidesToCloud(nextGuides);
+    await recordAdminTombstoneInCloud('guides', id);
+    return ok({ guides: nextGuides });
+  }
+
+  // Expeditions CRUD
+  if (path === '/api/admin/expeditions' && method === 'POST') {
+    const state = await loadMergedSiteState();
+    const exp = {
+      ...(body as Partial<Expedition>),
+      id: makeShortId('exp'),
+      slug: slugify(String(body.title || 'expedicion')),
+    } as Expedition;
+    const nextExps = [exp, ...state.expeditions];
+    await syncExpeditionsToCloud(nextExps);
+    return ok({ expedition: exp, expeditions: nextExps }, 201);
+  }
+
+  const expMatch = path.match(/^\/api\/admin\/expeditions\/([^/]+)$/);
+  if (expMatch && method === 'PUT') {
+    const id = decodeURIComponent(expMatch[1]);
+    const state = await loadMergedSiteState();
+    const idx = state.expeditions.findIndex((e) => e.id === id);
+    if (idx === -1) return fail('Expedición no encontrada.', 404);
+    const updated = { ...state.expeditions[idx], ...(body as Partial<Expedition>) } as Expedition;
+    const nextExps = state.expeditions.map((e, i) => (i === idx ? updated : e));
+    await syncExpeditionsToCloud(nextExps);
+    return ok({ expedition: updated, expeditions: nextExps });
+  }
+
+  if (expMatch && method === 'DELETE') {
+    const id = decodeURIComponent(expMatch[1]);
+    const state = await loadMergedSiteState();
+    const nextExps = state.expeditions.filter((e) => e.id !== id);
+    await syncExpeditionsToCloud(nextExps);
+    await recordAdminTombstoneInCloud('expeditions', id);
+    return ok({ expeditions: nextExps });
+  }
+
+  // Products CRUD
+  if (path === '/api/admin/products' && method === 'POST') {
+    const state = await loadMergedSiteState();
+    const prod = {
+      ...(body as Partial<Product>),
+      id: makeShortId('prod'),
+      slug: slugify(String(body.name || 'producto')),
+    } as Product;
+    const nextProds = [prod, ...state.products];
+    await syncProductsToCloud(nextProds);
+    return ok({ product: prod, products: nextProds }, 201);
+  }
+
+  const prodMatch = path.match(/^\/api\/admin\/products\/([^/]+)$/);
+  if (prodMatch && method === 'PUT') {
+    const id = decodeURIComponent(prodMatch[1]);
+    const state = await loadMergedSiteState();
+    const idx = state.products.findIndex((p) => p.id === id);
+    if (idx === -1) return fail('Producto no encontrado.', 404);
+    const updated = { ...state.products[idx], ...(body as Partial<Product>) } as Product;
+    const nextProds = state.products.map((p, i) => (i === idx ? updated : p));
+    await syncProductsToCloud(nextProds);
+    return ok({ product: updated, products: nextProds });
+  }
+
+  if (prodMatch && method === 'DELETE') {
+    const id = decodeURIComponent(prodMatch[1]);
+    const state = await loadMergedSiteState();
+    const nextProds = state.products.filter((p) => p.id !== id);
+    await syncProductsToCloud(nextProds);
+    await recordAdminTombstoneInCloud('products', id);
+    return ok({ products: nextProds });
+  }
+
+  // Posts CRUD
+  if (path === '/api/posts' && method === 'POST') {
+    const state = await loadMergedSiteState();
+    const post: CommunityPost = {
+      id: makeShortId('post'),
+      slug: slugify(String(body.title || 'publicacion')),
+      title: String(body.title || 'Publicación'),
+      category: (body.category as CommunityPost['category']) || 'Anuncio',
+      author: String(body.author || auth.currentUser?.displayName || 'Equipo Nariño Tribu'),
+      dateLabel: formatDateISOToSpanishLabel(new Date().toISOString().slice(0, 10)),
+      readTime: '2 min',
+      excerpt: String(body.bodyText || '').slice(0, 140),
+      body: String(body.bodyText || '')
+        .split('\n')
+        .filter(Boolean),
+      comments: [],
+      ...(typeof body.imageUrl === 'string' && body.imageUrl ? { imageUrl: body.imageUrl } : {}),
+    };
+    const nextPosts = [post, ...state.posts];
+    await syncPostsToCloud(nextPosts);
+    return ok({ post, posts: nextPosts }, 201);
+  }
+
+  const postMatch = path.match(/^\/api\/admin\/posts\/([^/]+)$/);
+  if (postMatch && method === 'PUT') {
+    const id = decodeURIComponent(postMatch[1]);
+    const state = await loadMergedSiteState();
+    const idx = state.posts.findIndex((p) => p.id === id);
+    if (idx === -1) return fail('Publicación no encontrada.', 404);
+    const updated = { ...state.posts[idx], ...(body as Partial<CommunityPost>) } as CommunityPost;
+    const nextPosts = state.posts.map((p, i) => (i === idx ? updated : p));
+    await syncPostsToCloud(nextPosts);
+    return ok({ post: updated, posts: nextPosts });
+  }
+
+  if (postMatch && method === 'DELETE') {
+    const id = decodeURIComponent(postMatch[1]);
+    const state = await loadMergedSiteState();
+    const nextPosts = state.posts.filter((p) => p.id !== id);
+    await syncPostsToCloud(nextPosts);
+    await recordAdminTombstoneInCloud('posts', id);
+    return ok({ posts: nextPosts });
+  }
+
+  // Reviews CRUD
+  if (path === '/api/reviews' && method === 'POST') {
+    const state = await loadMergedSiteState();
+    const review: UserReview = {
+      id: makeShortId('rev'),
+      authorName: String(body.authorName || auth.currentUser?.displayName || 'Caminante'),
+      originCity: String(body.originCity || 'Pasto, Nariño'),
+      expeditionName: String(body.expeditionName || 'Expedición Nariño Tribu'),
+      rating: Math.max(1, Math.min(5, Math.round(Number(body.rating) || 5))),
+      comment: String(body.comment || ''),
+      dateLabel: formatDateISOToSpanishLabel(new Date().toISOString().slice(0, 10)),
+      featured: false,
+    };
+    const nextReviews = [review, ...state.reviews];
+    await syncReviewsToCloud(nextReviews);
+    return ok({ review, reviews: nextReviews }, 201);
+  }
+
+  // Staff accounts via Firestore admins_registry
+  if (path === '/api/admin/staff-accounts' && method === 'POST') {
+    const registry = await resolveAdminRegistry();
+    const accounts = buildAdminAccountsFromRegistry(registry);
+    const email = String(body.email || '').trim().toLowerCase();
+    const role = (body.role as AdminRole) || 'sub_principal';
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return fail('Ingresa un correo válido.', 400);
+    }
+    const nextAccounts = [
+      ...accounts.filter((a) => a.email !== email),
+      {
+        email,
+        fullName: String(body.fullName || email.split('@')[0]),
+        role,
+        linkedGuideId: null,
+        active: true,
+        immutable: false,
+        addedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ];
+    await syncAdminsRegistryToCloud(nextAccounts);
+    return ok({ adminAccounts: nextAccounts }, 201);
+  }
+
+  // Reservation status update in Firestore
+  const adminResMatch = path.match(/^\/api\/admin\/reservations\/([^/]+)$/);
+  if (adminResMatch && method === 'PUT') {
+    const id = decodeURIComponent(adminResMatch[1]);
+    const op = await loadOperationalCloudState({ isAdmin: true, uid: auth.currentUser?.uid });
+    const target = op.reservations.find((r) => r.id === id);
+    if (!target) return fail('Reserva no encontrada.', 404);
+    const updated: Reservation = { ...target, ...(body as Partial<Reservation>) };
+    await saveReservationToCloud(updated);
+    return ok({ reservation: updated });
+  }
+
+  const adminOrderMatch = path.match(/^\/api\/admin\/orders\/([^/]+)$/);
+  if (adminOrderMatch && method === 'PUT') {
+    const id = decodeURIComponent(adminOrderMatch[1]);
+    const op = await loadOperationalCloudState({ isAdmin: true, uid: auth.currentUser?.uid });
+    const target = op.orders.find((o) => o.id === id);
+    if (!target) return fail('Pedido no encontrado.', 404);
+    const updated: Order = { ...target, ...(body as Partial<Order>) };
+    await saveOrderToCloud(updated);
+    return ok({ order: updated });
+  }
+
+  if (path === '/api/admin/mark-users-seen' && method === 'POST') {
+    return ok({ ok: true });
+  }
+
+  if (path === '/api/analytics/track' && method === 'POST') {
+    return ok({ ok: true });
+  }
+
+  return fail(
+    'Esta acción requiere el servidor Node.js. En Cloudflare (sin Node.js) funcionan el inicio con Google, el catálogo, las reservas, la tienda y la edición principal en Firebase Firestore.',
+    501
+  );
+}

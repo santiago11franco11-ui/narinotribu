@@ -36,6 +36,11 @@ import type {
   UserReview,
 } from '../types/tribu';
 import type { DeletedRecordIds, SectionTimestamps } from './cloudSyncHelpers';
+import {
+  handleStaticCloudRequest,
+  isStaticCloudMode,
+  markStaticCloudMode,
+} from './cloudFallback';
 
 export interface BootstrapPayload {
   user: MemberUser | null;
@@ -94,6 +99,18 @@ async function sleep(ms: number): Promise<void> {
 }
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  if (isStaticCloudMode()) {
+    const cloudRes = await handleStaticCloudRequest(url, options);
+    if (cloudRes.status >= 400) {
+      throw new ApiError(
+        String(cloudRes.data.message || 'No se pudo completar la acción en la nube.'),
+        cloudRes.status,
+        cloudRes.data.errors as Record<string, string> | undefined
+      );
+    }
+    return cloudRes.data as T;
+  }
+
   const { headers: customHeaders, ...restOptions } = options || {};
   const mergedHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -143,6 +160,22 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
       }
     } else if (!res.ok) {
       parsedJson = false;
+    }
+
+    // Detect static Cloudflare hosting (no Node.js Express server handling /api/*)
+    const isHtmlSpaFallback = !parsedJson && /^\s*</.test(rawText);
+    const isMissingBootstrap = res.status === 404 && url.startsWith('/api/bootstrap');
+    if (res.status === 405 || isHtmlSpaFallback || isMissingBootstrap) {
+      markStaticCloudMode();
+      const cloudRes = await handleStaticCloudRequest(url, options);
+      if (cloudRes.status >= 400) {
+        throw new ApiError(
+          String(cloudRes.data.message || 'No se pudo completar la acción en la nube.'),
+          cloudRes.status,
+          cloudRes.data.errors as Record<string, string> | undefined
+        );
+      }
+      return cloudRes.data as T;
     }
 
     if (canRetry && shouldRetryApiResponse(res.status, parsedJson)) {

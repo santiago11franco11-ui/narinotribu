@@ -1,4 +1,5 @@
 import type { AnalyticsEntityType, RoutePath } from '../types/tribu';
+import { isStaticCloudMode } from './cloudFallback';
 
 export const ROUTE_ANALYTICS_TITLES: Record<RoutePath, string> = {
   '/': 'Inicio',
@@ -20,6 +21,7 @@ interface TrackPayload {
 }
 
 function sendAnalyticsPayload(payload: TrackPayload, preferBeacon = false): void {
+  if (isStaticCloudMode()) return;
   if (!payload.entityId || payload.entityId.startsWith('/admin')) return;
   const body = JSON.stringify(payload);
 
