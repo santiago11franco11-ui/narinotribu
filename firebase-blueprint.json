@@ -1,0 +1,1027 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Nariño Tribu user profile including traveler registration and informed consent signature synced with Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "admin"]
+        },
+        "documentType": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "documentId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "documentIssuePlace": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "birthDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "age": {
+          "type": "number"
+        },
+        "gender": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "eps": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "bloodType": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "medicalConditions": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "emergencyContactName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "emergencyPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "nationality": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "profileCompleted": {
+          "type": "boolean"
+        },
+        "consentAcceptedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "consentSignatureDataUrl": {
+          "type": "string",
+          "maxLength": 125000
+        },
+        "consentVersions": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        }
+      },
+      "required": ["uid", "fullName", "email", "role", "updatedAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global site branding, backgrounds, audio tracks, about/RNT and territory copy.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "brandName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "adminWhatsapp": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "firstTripDiscountPercent": {
+          "type": "number",
+          "description": "Percentage discount (0-90) granted on a new registered member's first expedition principal spot."
+        },
+        "backgroundPreset": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "customBgColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "backgroundMediaUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "backgroundMediaType": {
+          "type": "string",
+          "enum": ["none", "image", "video"]
+        },
+        "backgroundOpacity": {
+          "type": "number"
+        },
+        "backgroundPattern": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "backgroundPatternOpacity": {
+          "type": "number"
+        },
+        "backgroundPatternRandomEnabled": {
+          "type": "boolean"
+        },
+        "backgroundPatternRandomIntervalSec": {
+          "type": "number"
+        },
+        "backgroundPatternMultiSelectEnabled": {
+          "type": "boolean"
+        },
+        "backgroundPatternRandomPool": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "audioTracks": {
+          "type": "array"
+        },
+        "about": {
+          "type": "object"
+        },
+        "territory": {
+          "type": "object"
+        },
+        "guideSpecialties": {
+          "type": "array"
+        },
+        "googleSheets": {
+          "type": "object"
+        },
+        "archivedEventDatabaseIds": {
+          "type": "array"
+        },
+        "syncedCollections": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "brandName", "updatedBy", "updatedAt"]
+    },
+    "Expedition": {
+      "title": "Expedition",
+      "description": "Published Nariño Tribu expedition event with core indexed fields and bounded detail map.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "orderIndex": {
+          "type": "number"
+        },
+        "slug": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "priceCOP": {
+          "type": "number"
+        },
+        "data": {
+          "type": "object",
+          "description": "Bounded map containing subtitle, ecosystem, municipality, dates, itinerary, discounts, media gallery, and meal options."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "published", "title", "imageUrl", "data", "updatedBy", "updatedAt"]
+    },
+    "Guide": {
+      "title": "Guide",
+      "description": "Public profile of a local Nariño Tribu guide.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "orderIndex": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "specialty": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "specialties": {
+          "type": "array"
+        },
+        "territory": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "yearsExperience": {
+          "type": "number"
+        },
+        "languages": {
+          "type": "array"
+        },
+        "certifications": {
+          "type": "array"
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "initials": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "expeditionSlugs": {
+          "type": "array"
+        },
+        "privateRates": {
+          "type": "object"
+        },
+        "customSpecialtyRates": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "allowCompanion": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "published", "name", "updatedBy", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Public item in the Nariño Tribu store.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "orderIndex": {
+          "type": "number"
+        },
+        "slug": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "priceCOP": {
+          "type": "number"
+        },
+        "origin": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "artisan": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "variants": {
+          "type": "array"
+        },
+        "stock": {
+          "type": "number"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "tag": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "published", "name", "imageUrl", "updatedBy", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Public chronicle, announcement or forum post in the community feed.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "orderIndex": {
+          "type": "number"
+        },
+        "slug": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "dateLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "readTime": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "excerpt": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "body": {
+          "type": "array"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "audioUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "audioTitle": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "comments": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "published", "title", "updatedBy", "updatedAt"]
+    },
+    "UserReview": {
+      "title": "UserReview",
+      "description": "Public traveler testimonial displayed in the About section.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "orderIndex": {
+          "type": "number"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "originCity": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "expeditionName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "rating": {
+          "type": "number"
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 1200
+        },
+        "dateLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "published", "authorName", "rating", "comment", "updatedBy", "updatedAt"]
+    },
+    "SiteMedia": {
+      "title": "SiteMedia",
+      "description": "Compressed cloud-persisted image or logo asset uploaded by an administrator.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "filename": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["image"]
+        },
+        "dataUrl": {
+          "type": "string",
+          "maxLength": 480000
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "uploadedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "filename", "mimeType", "kind", "dataUrl", "sizeBytes", "uploadedBy", "createdAt"]
+    },
+    "ReceiptMedia": {
+      "title": "ReceiptMedia",
+      "description": "Compressed cloud-backed payment receipt image uploaded by a customer or administrator.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "filename": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["image"]
+        },
+        "dataUrl": {
+          "type": "string",
+          "maxLength": 480000
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "uploadedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "filename", "mimeType", "kind", "dataUrl", "sizeBytes", "uploadedBy", "createdAt"]
+    },
+    "ReservationRecord": {
+      "title": "ReservationRecord",
+      "description": "Persisted expedition or private-guide reservation with bounded nested data payload.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "firebaseUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "expeditionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "paymentStatus": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "data": {
+          "type": "object"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "code", "email", "expeditionId", "status", "paymentStatus", "createdAt", "data", "updatedBy", "updatedAt"]
+    },
+    "OrderRecord": {
+      "title": "OrderRecord",
+      "description": "Persisted store order record with bounded nested item/delivery payload.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "firebaseUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "paymentStatus": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "totalCOP": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "data": {
+          "type": "object"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "orderNumber", "email", "status", "paymentStatus", "totalCOP", "createdAt", "data", "updatedBy", "updatedAt"]
+    },
+    "InquiryRecord": {
+      "title": "InquiryRecord",
+      "description": "Support chat or custom territory inquiry persisted across restarts.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["soporte", "territorio"]
+        },
+        "firebaseUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "data": {
+          "type": "object"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "source", "email", "createdAt", "data", "updatedBy", "updatedAt"]
+    },
+    "GuestConsentRecord": {
+      "title": "GuestConsentRecord",
+      "description": "Guest participant informed consent record keyed by normalized document number.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentKey": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "data": {
+          "type": "object"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "documentKey", "data", "updatedBy", "updatedAt"]
+    },
+    "WhatsappCampaign": {
+      "title": "WhatsappCampaign",
+      "description": "Per-event WhatsApp broadcast template and deduplicated sent recipient log.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "messageText": {
+          "type": "string",
+          "maxLength": 2500
+        },
+        "campaignUpdatedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sentRecipients": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "eventId", "messageText", "campaignUpdatedAt", "sentRecipients", "updatedBy", "updatedAt"]
+    },
+    "AdminTombstone": {
+      "title": "AdminTombstone",
+      "description": "Explicit manual deletion tombstone recorded by an administrator so deleted records never re-hydrate.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["reservations", "orders", "inquiries", "expeditions", "guides", "products", "posts", "reviews"]
+        },
+        "recordId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "deletedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deletedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "kind", "recordId", "deletedBy", "deletedAt"]
+    },
+    "AdminsRegistry": {
+      "title": "AdminsRegistry",
+      "description": "Authorized admin email lists synchronized by Principal administrators so co-principals and sub-principals can publish and save changes in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "emails": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 160
+          }
+        },
+        "principalEmails": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 160
+          }
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "emails", "principalEmails", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile documents accessible only by the owner or verified administrator."
+    },
+    "/site_settings/{docId}": {
+      "schema": {
+        "$ref": "#/entities/SiteSettings"
+      },
+      "description": "Global site configuration document readable publicly and writable only by verified administrators."
+    },
+    "/expeditions/{expeditionId}": {
+      "schema": {
+        "$ref": "#/entities/Expedition"
+      },
+      "description": "Public catalog of expeditions managed by verified administrators."
+    },
+    "/guides/{guideId}": {
+      "schema": {
+        "$ref": "#/entities/Guide"
+      },
+      "description": "Public directory of local guides managed by verified administrators."
+    },
+    "/products/{productId}": {
+      "schema": {
+        "$ref": "#/entities/Product"
+      },
+      "description": "Public store catalog managed by verified administrators."
+    },
+    "/posts/{postId}": {
+      "schema": {
+        "$ref": "#/entities/CommunityPost"
+      },
+      "description": "Public community feed posts synced by verified administrators."
+    },
+    "/reviews/{reviewId}": {
+      "schema": {
+        "$ref": "#/entities/UserReview"
+      },
+      "description": "Public traveler reviews synced by verified administrators."
+    },
+    "/site_media/{mediaId}": {
+      "schema": {
+        "$ref": "#/entities/SiteMedia"
+      },
+      "description": "Compressed cloud-backed images and logos uploaded by verified administrators."
+    },
+    "/receipt_media/{mediaId}": {
+      "schema": {
+        "$ref": "#/entities/ReceiptMedia"
+      },
+      "description": "Compressed cloud-backed payment receipts readable by the uploader or verified administrators."
+    },
+    "/reservations/{reservationId}": {
+      "schema": {
+        "$ref": "#/entities/ReservationRecord"
+      },
+      "description": "Expedition and private-guide reservations readable/editable by owner or administrator, manually deletable by administrator only."
+    },
+    "/orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/OrderRecord"
+      },
+      "description": "Store orders readable/editable by owner or administrator, manually deletable by administrator only."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": {
+        "$ref": "#/entities/InquiryRecord"
+      },
+      "description": "Support chat and territory inquiries readable by owner or administrator."
+    },
+    "/guest_consents/{guestId}": {
+      "schema": {
+        "$ref": "#/entities/GuestConsentRecord"
+      },
+      "description": "Guest participant informed consent profiles managed by verified administrators."
+    },
+    "/whatsapp_campaigns/{eventId}": {
+      "schema": {
+        "$ref": "#/entities/WhatsappCampaign"
+      },
+      "description": "Event WhatsApp broadcast templates and recipient send logs managed by verified administrators."
+    },
+    "/admin_tombstones/{tombstoneId}": {
+      "schema": {
+        "$ref": "#/entities/AdminTombstone"
+      },
+      "description": "Manual administrator deletion tombstones ensuring deleted items do not re-sync automatically."
+    },
+    "/admins_registry/{docId}": {
+      "schema": {
+        "$ref": "#/entities/AdminsRegistry"
+      },
+      "description": "Singleton registry (main) listing active Principal and Sub-Principal emails authorized to write site content and operational records to Firestore."
+    }
+  }
+}

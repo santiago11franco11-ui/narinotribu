@@ -1,0 +1,55 @@
+import { useEffect, useState } from 'react';
+import { Mountain } from 'lucide-react';
+import { useResolvedMediaUrl } from '../utils/cloudStore';
+import { isCloudMediaRef } from '../utils/cloudSyncHelpers';
+
+interface SafeImageProps {
+  src?: string;
+  alt: string;
+  className?: string;
+  fallbackTitle?: string;
+}
+
+export function SafeImage({ src, alt, className = '', fallbackTitle }: SafeImageProps) {
+  const resolvedSrc = useResolvedMediaUrl(src);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src, resolvedSrc]);
+
+  if (!src || failed) {
+    return (
+      <div
+        role="img"
+        aria-label={alt}
+        className={`flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#181F1C] via-[#121715] to-[#0B0E0D] text-[#9AA59F] p-6 text-center ${className}`}
+      >
+        <Mountain className="w-7 h-7 text-[#D99B26]/80" aria-hidden="true" />
+        <span className="text-xs font-medium text-[#F3EFE6]/80 max-w-[18ch]">
+          {fallbackTitle || alt}
+        </span>
+      </div>
+    );
+  }
+
+  if (isCloudMediaRef(src) && !resolvedSrc) {
+    return (
+      <div
+        role="img"
+        aria-label={alt}
+        className={`animate-pulse bg-gradient-to-br from-[#181F1C] via-[#121715] to-[#0B0E0D] ${className}`}
+      />
+    );
+  }
+
+  return (
+    <img
+      src={resolvedSrc || src}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  );
+}

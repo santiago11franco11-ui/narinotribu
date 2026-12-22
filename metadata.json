@@ -1,0 +1,10 @@
+{
+  "name": "Nariño Tribu",
+  "description": "Plataforma de ecoturismo comunitario, rutas ancestrales, cultura viva y conservación territorial en Nariño, Colombia.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

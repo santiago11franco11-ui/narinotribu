@@ -1,0 +1,600 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Hardened global primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isFounder() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'santiago11franco11@gmail.com';
+    }
+
+    function isPrincipal() {
+      return isFounder() || (
+        isSignedIn()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/admins_registry/main)
+        && get(/databases/$(database)/documents/admins_registry/main).data.principalEmails is list
+        && request.auth.token.email.lower() in get(/databases/$(database)/documents/admins_registry/main).data.principalEmails
+      );
+    }
+
+    function isAdmin() {
+      return isPrincipal()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)))
+        || (
+          isSignedIn()
+          && request.auth.token.email is string
+          && exists(/databases/$(database)/documents/admins_registry/main)
+          && get(/databases/$(database)/documents/admins_registry/main).data.emails is list
+          && request.auth.token.email.lower() in get(/databases/$(database)/documents/admins_registry/main).data.emails
+        );
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptBool(data, field) {
+      return !(field in data) || data[field] == null || data[field] is bool;
+    }
+
+    function isOptNumber(data, field) {
+      return !(field in data) || data[field] == null || data[field] is number;
+    }
+
+    function isOptList(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is list && data[field].size() <= maxLen);
+    }
+
+    function isOptMap(data, field) {
+      return !(field in data) || data[field] == null || data[field] is map;
+    }
+
+    // Pillar 2: Validation Blueprints (Anti-Update-Gap)
+    function isValidAdminsRegistry(data, docId) {
+      return data.keys().hasAll(['id', 'emails', 'principalEmails', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'emails', 'principalEmails', 'updatedBy', 'updatedAt'])
+        && data.id is string && data.id == 'main' && data.id == docId
+        && data.emails is list && data.emails.size() >= 1 && data.emails.size() <= 50
+        && data.emails[0] is string
+        && 'santiago11franco11@gmail.com' in data.emails
+        && data.principalEmails is list && data.principalEmails.size() >= 1 && data.principalEmails.size() <= 20
+        && data.principalEmails[0] is string
+        && 'santiago11franco11@gmail.com' in data.principalEmails
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'role', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'id', 'fullName', 'email', 'city', 'role',
+          'documentType', 'documentId', 'documentIssuePlace', 'birthDate', 'age',
+          'gender', 'phone', 'eps', 'bloodType', 'medicalConditions',
+          'emergencyContactName', 'emergencyPhone', 'nationality',
+          'profileCompleted', 'consentAcceptedAt', 'consentSignatureDataUrl',
+          'consentVersions', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && isOptString(data, 'id', 128)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && isOptString(data, 'city', 100)
+        && data.role is string && (data.role == 'member' || (data.role == 'admin' && isAdmin()))
+        && isOptString(data, 'documentType', 20)
+        && isOptString(data, 'documentId', 40)
+        && isOptString(data, 'documentIssuePlace', 120)
+        && isOptString(data, 'birthDate', 20)
+        && isOptNumber(data, 'age')
+        && isOptString(data, 'gender', 40)
+        && isOptString(data, 'phone', 40)
+        && isOptString(data, 'eps', 120)
+        && isOptString(data, 'bloodType', 20)
+        && isOptString(data, 'medicalConditions', 300)
+        && isOptString(data, 'emergencyContactName', 120)
+        && isOptString(data, 'emergencyPhone', 40)
+        && isOptString(data, 'nationality', 80)
+        && isOptBool(data, 'profileCompleted')
+        && isOptString(data, 'consentAcceptedAt', 40)
+        && isOptString(data, 'consentSignatureDataUrl', 125000)
+        && isOptList(data, 'consentVersions', 20)
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidSiteSettings(data, docId) {
+      return data.keys().hasAll(['id', 'brandName', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'brandName', 'logoUrl', 'adminWhatsapp', 'firstTripDiscountPercent',
+          'backgroundPreset', 'customBgColor', 'backgroundMediaUrl', 'backgroundMediaType',
+          'backgroundOpacity', 'backgroundPattern', 'backgroundPatternOpacity',
+          'backgroundPatternRandomEnabled', 'backgroundPatternRandomIntervalSec',
+          'backgroundPatternMultiSelectEnabled', 'backgroundPatternRandomPool',
+          'audioTracks', 'about', 'territory', 'electronicBilling', 'guideSpecialties', 'googleSheets',
+          'archivedEventDatabaseIds', 'syncedCollections', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 120
+        && isOptString(data, 'logoUrl', 2048)
+        && isOptString(data, 'adminWhatsapp', 40)
+        && (!('firstTripDiscountPercent' in data) || data.firstTripDiscountPercent == null || (data.firstTripDiscountPercent is number && data.firstTripDiscountPercent >= 0 && data.firstTripDiscountPercent <= 90))
+        && isOptString(data, 'backgroundPreset', 40)
+        && isOptString(data, 'customBgColor', 32)
+        && isOptString(data, 'backgroundMediaUrl', 2048)
+        && (!('backgroundMediaType' in data) || data.backgroundMediaType == null || data.backgroundMediaType in ['none', 'image', 'video'])
+        && isOptNumber(data, 'backgroundOpacity')
+        && isOptString(data, 'backgroundPattern', 64)
+        && isOptNumber(data, 'backgroundPatternOpacity')
+        && isOptBool(data, 'backgroundPatternRandomEnabled')
+        && isOptNumber(data, 'backgroundPatternRandomIntervalSec')
+        && isOptBool(data, 'backgroundPatternMultiSelectEnabled')
+        && isOptList(data, 'backgroundPatternRandomPool', 25)
+        && isOptList(data, 'audioTracks', 10)
+        && isOptMap(data, 'about')
+        && isOptMap(data, 'territory')
+        && isOptMap(data, 'electronicBilling')
+        && isOptList(data, 'guideSpecialties', 30)
+        && isOptMap(data, 'googleSheets')
+        && isOptList(data, 'archivedEventDatabaseIds', 100)
+        && isOptList(data, 'syncedCollections', 10)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidExpedition(data, expeditionId) {
+      return data.keys().hasAll(['id', 'published', 'title', 'imageUrl', 'data', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'published', 'orderIndex', 'slug', 'title', 'imageUrl',
+          'featured', 'priceCOP', 'data', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == expeditionId && isValidId(data.id)
+        && data.published is bool
+        && isOptNumber(data, 'orderIndex')
+        && isOptString(data, 'slug', 128)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.imageUrl is string && data.imageUrl.size() <= 2048
+        && isOptBool(data, 'featured')
+        && isOptNumber(data, 'priceCOP')
+        && data.data is map && data.data.size() <= 35
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidGuide(data, guideId) {
+      return data.keys().hasAll(['id', 'published', 'name', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'published', 'orderIndex', 'name', 'role', 'specialty', 'specialties',
+          'territory', 'yearsExperience', 'languages', 'certifications', 'bio',
+          'initials', 'photoUrl', 'expeditionSlugs', 'privateRates',
+          'customSpecialtyRates', 'allowCompanion', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == guideId && isValidId(data.id)
+        && data.published is bool
+        && isOptNumber(data, 'orderIndex')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptString(data, 'role', 120)
+        && isOptString(data, 'specialty', 80)
+        && isOptList(data, 'specialties', 20)
+        && isOptString(data, 'territory', 120)
+        && isOptNumber(data, 'yearsExperience')
+        && isOptList(data, 'languages', 12)
+        && isOptList(data, 'certifications', 20)
+        && isOptString(data, 'bio', 2000)
+        && isOptString(data, 'initials', 8)
+        && isOptString(data, 'photoUrl', 2048)
+        && isOptList(data, 'expeditionSlugs', 40)
+        && isOptMap(data, 'privateRates')
+        && isOptList(data, 'customSpecialtyRates', 12)
+        && isOptBool(data, 'allowCompanion')
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll(['id', 'published', 'name', 'imageUrl', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'published', 'orderIndex', 'slug', 'name', 'category', 'priceCOP',
+          'origin', 'artisan', 'description', 'variants', 'stock', 'imageUrl', 'tag',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == productId && isValidId(data.id)
+        && data.published is bool
+        && isOptNumber(data, 'orderIndex')
+        && isOptString(data, 'slug', 128)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && isOptString(data, 'category', 64)
+        && isOptNumber(data, 'priceCOP')
+        && isOptString(data, 'origin', 140)
+        && isOptString(data, 'artisan', 140)
+        && isOptString(data, 'description', 2000)
+        && isOptList(data, 'variants', 20)
+        && isOptNumber(data, 'stock')
+        && data.imageUrl is string && data.imageUrl.size() <= 2048
+        && isOptString(data, 'tag', 64)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPost(data, postId) {
+      return data.keys().hasAll(['id', 'published', 'title', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'published', 'orderIndex', 'slug', 'title', 'category', 'author',
+          'dateLabel', 'readTime', 'excerpt', 'body', 'imageUrl', 'videoUrl',
+          'audioUrl', 'audioTitle', 'pinned', 'comments', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == postId && isValidId(data.id)
+        && data.published is bool
+        && isOptNumber(data, 'orderIndex')
+        && isOptString(data, 'slug', 128)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && isOptString(data, 'category', 40)
+        && isOptString(data, 'author', 120)
+        && isOptString(data, 'dateLabel', 60)
+        && isOptString(data, 'readTime', 40)
+        && isOptString(data, 'excerpt', 600)
+        && isOptList(data, 'body', 50)
+        && isOptString(data, 'imageUrl', 2048)
+        && isOptString(data, 'videoUrl', 2048)
+        && isOptString(data, 'audioUrl', 2048)
+        && isOptString(data, 'audioTitle', 140)
+        && isOptBool(data, 'pinned')
+        && isOptList(data, 'comments', 100)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidReview(data, reviewId) {
+      return data.keys().hasAll(['id', 'published', 'authorName', 'rating', 'comment', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'published', 'orderIndex', 'authorName', 'originCity', 'expeditionName',
+          'rating', 'comment', 'dateLabel', 'featured', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == reviewId && isValidId(data.id)
+        && data.published is bool
+        && isOptNumber(data, 'orderIndex')
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && isOptString(data, 'originCity', 100)
+        && isOptString(data, 'expeditionName', 160)
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 4 && data.comment.size() <= 1200
+        && isOptString(data, 'dateLabel', 60)
+        && isOptBool(data, 'featured')
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSiteMedia(data, mediaId) {
+      return data.keys().hasAll(['id', 'filename', 'mimeType', 'kind', 'dataUrl', 'sizeBytes', 'uploadedBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'filename', 'mimeType', 'kind', 'dataUrl', 'sizeBytes', 'uploadedBy', 'createdAt'])
+        && data.id is string && data.id == mediaId && isValidId(data.id)
+        && data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 160
+        && data.mimeType is string && data.mimeType in ['image/jpeg', 'image/png', 'image/webp']
+        && data.kind is string && data.kind == 'image'
+        && data.dataUrl is string && data.dataUrl.size() >= 20 && data.dataUrl.size() <= 480000
+        && data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 400000
+        && data.uploadedBy is string && data.uploadedBy == request.auth.uid && isValidId(data.uploadedBy)
+        && data.createdAt == request.time;
+    }
+
+    function isValidReceiptMedia(data, mediaId) {
+      return data.keys().hasAll(['id', 'filename', 'mimeType', 'kind', 'dataUrl', 'sizeBytes', 'uploadedBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'filename', 'mimeType', 'kind', 'dataUrl', 'sizeBytes', 'uploadedBy', 'createdAt'])
+        && data.id is string && data.id == mediaId && isValidId(data.id)
+        && data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 160
+        && data.mimeType is string && data.mimeType in ['image/jpeg', 'image/png', 'image/webp']
+        && data.kind is string && data.kind == 'image'
+        && data.dataUrl is string && data.dataUrl.size() >= 20 && data.dataUrl.size() <= 480000
+        && data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 400000
+        && data.uploadedBy is string && data.uploadedBy == request.auth.uid && isValidId(data.uploadedBy)
+        && data.createdAt == request.time;
+    }
+
+    function isValidReservationRecord(data, reservationId) {
+      return data.keys().hasAll(['id', 'code', 'email', 'expeditionId', 'status', 'paymentStatus', 'createdAt', 'data', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'code', 'userId', 'firebaseUid', 'email', 'expeditionId',
+          'status', 'paymentStatus', 'createdAt', 'data', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == reservationId && isValidId(data.id)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 64
+        && isOptString(data, 'userId', 128)
+        && isOptString(data, 'firebaseUid', 128)
+        && data.email is string && data.email.size() <= 160
+        && data.expeditionId is string && data.expeditionId.size() <= 128
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 40
+        && data.paymentStatus is string && data.paymentStatus.size() >= 1 && data.paymentStatus.size() <= 40
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.data is map && data.data.size() <= 75
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidOrderRecord(data, orderId) {
+      return data.keys().hasAll(['id', 'orderNumber', 'email', 'status', 'paymentStatus', 'totalCOP', 'createdAt', 'data', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orderNumber', 'userId', 'firebaseUid', 'email', 'status',
+          'paymentStatus', 'totalCOP', 'createdAt', 'data', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == orderId && isValidId(data.id)
+        && data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 64
+        && isOptString(data, 'userId', 128)
+        && isOptString(data, 'firebaseUid', 128)
+        && data.email is string && data.email.size() <= 160
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 40
+        && data.paymentStatus is string && data.paymentStatus.size() >= 1 && data.paymentStatus.size() <= 40
+        && data.totalCOP is number && data.totalCOP >= 0
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.data is map && data.data.size() <= 35
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidInquiryRecord(data, inquiryId) {
+      return data.keys().hasAll(['id', 'source', 'email', 'createdAt', 'data', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'source', 'firebaseUid', 'email', 'createdAt', 'data', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == inquiryId && isValidId(data.id)
+        && data.source is string && data.source in ['soporte', 'territorio']
+        && isOptString(data, 'firebaseUid', 128)
+        && data.email is string && data.email.size() <= 160
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.data is map && data.data.size() <= 35
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidGuestConsentRecord(data, guestId) {
+      return data.keys().hasAll(['id', 'documentKey', 'data', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'documentKey', 'data', 'updatedBy', 'updatedAt'])
+        && data.id is string && data.id == guestId && isValidId(data.id)
+        && data.documentKey is string && data.documentKey.size() >= 1 && data.documentKey.size() <= 64
+        && data.data is map && data.data.size() <= 40
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWhatsappCampaign(data, eventId) {
+      return data.keys().hasAll(['id', 'eventId', 'messageText', 'campaignUpdatedAt', 'sentRecipients', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'eventId', 'messageText', 'campaignUpdatedAt', 'updatedByEmail',
+          'sentRecipients', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == eventId && isValidId(data.id)
+        && data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 128
+        && data.messageText is string && data.messageText.size() <= 2500
+        && data.campaignUpdatedAt is string && data.campaignUpdatedAt.size() <= 40
+        && isOptString(data, 'updatedByEmail', 160)
+        && data.sentRecipients is list && data.sentRecipients.size() <= 400
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAdminTombstone(data, tombstoneId) {
+      return data.keys().hasAll(['id', 'kind', 'recordId', 'deletedBy', 'deletedAt'])
+        && data.keys().hasOnly(['id', 'kind', 'recordId', 'deletedBy', 'deletedAt'])
+        && data.id is string && data.id == tombstoneId && isValidId(data.id)
+        && data.kind is string && data.kind in ['reservations', 'orders', 'inquiries', 'expeditions', 'guides', 'products', 'posts', 'reviews']
+        && data.recordId is string && data.recordId.size() >= 1 && data.recordId.size() <= 128
+        && data.deletedBy is string && data.deletedBy == request.auth.uid && isValidId(data.deletedBy)
+        && data.deletedAt == request.time;
+    }
+
+    // Private User Profiles (PII Isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (isOwner(userId) || isAdmin());
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'id', 'fullName', 'city',
+              'documentType', 'documentId', 'documentIssuePlace', 'birthDate', 'age',
+              'gender', 'phone', 'eps', 'bloodType', 'medicalConditions',
+              'emergencyContactName', 'emergencyPhone', 'nationality',
+              'profileCompleted', 'consentAcceptedAt', 'consentSignatureDataUrl',
+              'consentVersions', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Trusted Admin Registry (legacy UID-keyed)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list, write: if false;
+    }
+
+    // Dynamic Email-Keyed Admin Registry (Managed strictly by active Principal admins)
+    match /admins_registry/{docId} {
+      allow get: if isValidId(docId) && docId == 'main' && isPrincipal();
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(docId) && docId == 'main' && isValidAdminsRegistry(incoming(), docId) && isPrincipal();
+      allow update: if isSignedIn() && isValidId(docId) && docId == 'main' && isValidAdminsRegistry(incoming(), docId) && (!('id' in existing()) || incoming().id == existing().id) && isPrincipal();
+      allow delete: if false;
+    }
+
+    // Global Site Configuration (Public Read, Admin Write)
+    match /site_settings/{docId} {
+      allow get: if isValidId(docId) && docId == 'main';
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(docId) && docId == 'main' && isValidSiteSettings(incoming(), docId) && isAdmin();
+      allow update: if isSignedIn() && isValidId(docId) && docId == 'main' && isValidSiteSettings(incoming(), docId) && (!('id' in existing()) || incoming().id == existing().id) && isAdmin();
+      allow delete: if isValidId(docId) && docId == 'main' && isAdmin();
+    }
+
+    // Public Expeditions Catalog (Published Read, Admin Write)
+    match /expeditions/{expeditionId} {
+      allow get: if isValidId(expeditionId) && (resource == null || existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isSignedIn() && isValidId(expeditionId) && isValidExpedition(incoming(), expeditionId) && isAdmin();
+      allow update: if isSignedIn() && isValidId(expeditionId) && isValidExpedition(incoming(), expeditionId) && (!('id' in existing()) || incoming().id == existing().id) && isAdmin();
+      allow delete: if isValidId(expeditionId) && isAdmin();
+    }
+
+    // Public Guides Directory (Published Read, Admin Write)
+    match /guides/{guideId} {
+      allow get: if isValidId(guideId) && (resource == null || existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isSignedIn() && isValidId(guideId) && isValidGuide(incoming(), guideId) && isAdmin();
+      allow update: if isSignedIn() && isValidId(guideId) && isValidGuide(incoming(), guideId) && (!('id' in existing()) || incoming().id == existing().id) && isAdmin();
+      allow delete: if isValidId(guideId) && isAdmin();
+    }
+
+    // Public Store Products (Published Read, Admin Write)
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (resource == null || existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isSignedIn() && isValidId(productId) && isValidProduct(incoming(), productId) && isAdmin();
+      allow update: if isSignedIn() && isValidId(productId) && isValidProduct(incoming(), productId) && (!('id' in existing()) || incoming().id == existing().id) && isAdmin();
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // Public Community Posts (Published Read, Admin Write)
+    match /posts/{postId} {
+      allow get: if isValidId(postId) && (resource == null || existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isSignedIn() && isValidId(postId) && isValidPost(incoming(), postId) && isAdmin();
+      allow update: if isSignedIn() && isValidId(postId) && isValidPost(incoming(), postId) && (!('id' in existing()) || incoming().id == existing().id) && isAdmin();
+      allow delete: if isValidId(postId) && isAdmin();
+    }
+
+    // Public Traveler Reviews (Published Read, Admin Write)
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (resource == null || existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isSignedIn() && isValidId(reviewId) && isValidReview(incoming(), reviewId) && isAdmin();
+      allow update: if isSignedIn() && isValidId(reviewId) && isValidReview(incoming(), reviewId) && (!('id' in existing()) || incoming().id == existing().id) && isAdmin();
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // Compressed Cloud Site Media (Write-once immutable by ID, Admin Create/Delete, Public Get by ID)
+    match /site_media/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(mediaId) && isValidSiteMedia(incoming(), mediaId) && isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(mediaId) && isAdmin();
+    }
+
+    // Compressed Cloud Payment Receipt Media (Owner or Admin Read, Authenticated Create, Admin Delete)
+    match /receipt_media/{mediaId} {
+      allow get: if isValidId(mediaId) && isSignedIn() && (resource == null || existing().uploadedBy == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(mediaId) && isValidReceiptMedia(incoming(), mediaId);
+      allow update: if false;
+      allow delete: if isValidId(mediaId) && isAdmin();
+    }
+
+    // Expedition & Private-Guide Reservations (Owner or Admin Read/Create/Update, Manual Admin Delete only)
+    match /reservations/{reservationId} {
+      allow get: if isValidId(reservationId) && isSignedIn() && (resource == null || existing().firebaseUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.firebaseUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(reservationId)
+        && isValidReservationRecord(incoming(), reservationId)
+        && (isAdmin() || incoming().firebaseUid == request.auth.uid);
+      allow update: if isSignedIn()
+        && isValidId(reservationId)
+        && isValidReservationRecord(incoming(), reservationId)
+        && (!('id' in existing()) || incoming().id == existing().id)
+        && (isAdmin() || (existing().firebaseUid == request.auth.uid && incoming().firebaseUid == existing().firebaseUid));
+      allow delete: if isValidId(reservationId) && isAdmin();
+    }
+
+    // Store Orders (Owner or Admin Read/Create/Update, Manual Admin Delete only)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (resource == null || existing().firebaseUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.firebaseUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(orderId)
+        && isValidOrderRecord(incoming(), orderId)
+        && (isAdmin() || incoming().firebaseUid == request.auth.uid);
+      allow update: if isSignedIn()
+        && isValidId(orderId)
+        && isValidOrderRecord(incoming(), orderId)
+        && (!('id' in existing()) || incoming().id == existing().id)
+        && (isAdmin() || (existing().firebaseUid == request.auth.uid && incoming().firebaseUid == existing().firebaseUid));
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Support & Territory Inquiries (Owner or Admin Read/Create/Update, Manual Admin Delete only)
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isSignedIn() && (resource == null || existing().firebaseUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.firebaseUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(inquiryId)
+        && isValidInquiryRecord(incoming(), inquiryId)
+        && (isAdmin() || incoming().firebaseUid == request.auth.uid);
+      allow update: if isSignedIn()
+        && isValidId(inquiryId)
+        && isValidInquiryRecord(incoming(), inquiryId)
+        && (!('id' in existing()) || incoming().id == existing().id)
+        && (isAdmin() || (existing().firebaseUid == request.auth.uid && incoming().firebaseUid == existing().firebaseUid));
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // Guest Informed Consents (Admin-only PII registry)
+    match /guest_consents/{guestId} {
+      allow get: if isValidId(guestId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(guestId) && isValidGuestConsentRecord(incoming(), guestId) && isAdmin();
+      allow update: if isSignedIn() && isValidId(guestId) && isValidGuestConsentRecord(incoming(), guestId) && (!('id' in existing()) || incoming().id == existing().id) && isAdmin();
+      allow delete: if isValidId(guestId) && isAdmin();
+    }
+
+    // Event WhatsApp Campaigns (Admin-only contact tracking)
+    match /whatsapp_campaigns/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(eventId) && isValidWhatsappCampaign(incoming(), eventId) && isAdmin();
+      allow update: if isSignedIn() && isValidId(eventId) && isValidWhatsappCampaign(incoming(), eventId) && (!('id' in existing()) || incoming().id == existing().id) && isAdmin();
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    // Manual Admin Deletion Tombstones (Prevents deleted records from re-hydrating)
+    match /admin_tombstones/{tombstoneId} {
+      allow get: if isValidId(tombstoneId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(tombstoneId) && isValidAdminTombstone(incoming(), tombstoneId) && isAdmin();
+      allow update: if isSignedIn() && isValidId(tombstoneId) && isValidAdminTombstone(incoming(), tombstoneId) && isAdmin();
+      allow delete: if isValidId(tombstoneId) && isAdmin();
+    }
+  }
+}

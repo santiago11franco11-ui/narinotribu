@@ -1,0 +1,1147 @@
+import { useEffect, useState } from 'react';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from 'firebase/firestore';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import type {
+  AdminAccount,
+  AdminOverviewPayload,
+  CommunityPost,
+  EventWhatsappDispatch,
+  Expedition,
+  GuestConsentProfile,
+  Guide,
+  Inquiry,
+  MemberUser,
+  Order,
+  Product,
+  Reservation,
+  SiteConfig,
+  UserReview,
+} from '../types/tribu';
+import { PRIMARY_ADMIN_EMAIL } from './adminPermissions';
+import {
+  buildCloudMediaRef,
+  buildCloudReceiptRef,
+  buildExpeditionPayload,
+  buildGuestConsentCloudPayload,
+  buildGuidePayload,
+  buildInquiryCloudPayload,
+  buildOrderCloudPayload,
+  buildPostPayload,
+  buildProductPayload,
+  buildReservationCloudPayload,
+  buildReviewPayload,
+  buildSiteSettingsPayload,
+  buildUserProfilePayload,
+  buildWhatsappCampaignCloudPayload,
+  CLOUD_COLLECTION_SECTIONS,
+  EMPTY_DELETED_RECORD_IDS,
+  extractCloudMediaId,
+  extractCloudReceiptId,
+  extractFirestoreTimestampMs,
+  isCloudMediaRef,
+  isCloudReceiptRef,
+  mergeDeletedRecordIds,
+  normalizeForCloudDiff,
+  sanitizeDocId,
+  sortCloudDocsByOrder,
+  stripCloudMetaFields,
+  unpackExpeditionFromCloud,
+  unpackGuestConsentFromCloud,
+  unpackInquiryFromCloud,
+  unpackOrderFromCloud,
+  unpackReservationFromCloud,
+  unpackUserProfileFromCloud,
+  unpackWhatsappCampaignFromCloud,
+  type CloudSiteStateSnapshot,
+  type DeletedRecordIds,
+  type DeletedRecordKind,
+  type LocalSiteStateSnapshot,
+  type SectionTimestamps,
+} from './cloudSyncHelpers';
+
+export type CloudSyncState = 'idle' | 'saving' | 'saved' | 'needs_google' | 'error';
+
+export interface CloudSyncStatus {
+  state: CloudSyncState;
+  lastSavedAt: string | null;
+  errorMessage: string | null;
+}
+
+const MAX_CLOUD_DATA_URL_LEN = 440_000;
+const MAX_CLOUD_SIZE_BYTES = 360_000;
+const WRITE_CONCURRENCY = 4;
+
+// Session-wide media resolution cache to keep Firestore reads to 1 per mediaId per session
+const mediaCache = new Map<string, string>();
+const inFlightMedia = new Map<string, Promise<string | null>>();
+const receiptCache = new Map<string, string>();
+const inFlightReceipts = new Map<string, Promise<string | null>>();
+
+export function canWriteToCloud(): boolean {
+  const user = auth.currentUser;
+  return Boolean(user && user.uid && user.emailVerified);
+}
+
+export function getActiveFirebaseEmail(): string | null {
+  return auth.currentUser?.email || null;
+}
+
+function assertCloudWriter(): string {
+  const user = auth.currentUser;
+  if (!user || !user.uid || !user.emailVerified) {
+    throw new Error('Conecta tu cuenta de Google verificada para guardar cambios en la nube.');
+  }
+  return user.uid;
+}
+
+async function runWithConcurrency<T>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<void>
+): Promise<void> {
+  if (items.length === 0) return;
+  let cursor = 0;
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      await worker(items[idx]);
+    }
+  });
+  await Promise.all(runners);
+}
+
+export async function loadCloudSiteState(): Promise<CloudSiteStateSnapshot> {
+  const empty: CloudSiteStateSnapshot = {
+    hasCloudData: false,
+    siteConfig: null,
+    expeditions: null,
+    guides: null,
+    products: null,
+    posts: null,
+    reviews: null,
+    updatedAtBySection: {},
+  };
+
+  try {
+    const [settingsSnap, expSnap, guidesSnap, prodSnap, postsSnap, revSnap] = await Promise.all([
+      getDoc(doc(db, 'site_settings', 'main')).catch((err) => {
+        try {
+          handleFirestoreError(err, OperationType.GET, 'site_settings/main');
+        } catch {
+          return null;
+        }
+      }),
+      getDocs(query(collection(db, 'expeditions'), where('published', '==', true), limit(100))).catch(
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.LIST, 'expeditions');
+          } catch {
+            return null;
+          }
+        }
+      ),
+      getDocs(query(collection(db, 'guides'), where('published', '==', true), limit(100))).catch(
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.LIST, 'guides');
+          } catch {
+            return null;
+          }
+        }
+      ),
+      getDocs(query(collection(db, 'products'), where('published', '==', true), limit(100))).catch(
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.LIST, 'products');
+          } catch {
+            return null;
+          }
+        }
+      ),
+      getDocs(query(collection(db, 'posts'), where('published', '==', true), limit(100))).catch(
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.LIST, 'posts');
+          } catch {
+            return null;
+          }
+        }
+      ),
+      getDocs(query(collection(db, 'reviews'), where('published', '==', true), limit(100))).catch(
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.LIST, 'reviews');
+          } catch {
+            return null;
+          }
+        }
+      ),
+    ]);
+
+    const updatedAtBySection: SectionTimestamps = {};
+    const syncedCollections = new Set<string>();
+    let settingsTs = 0;
+
+    let siteConfig: SiteConfig | null = null;
+    if (settingsSnap && settingsSnap.exists()) {
+      const raw = settingsSnap.data() as Record<string, unknown>;
+      settingsTs = extractFirestoreTimestampMs(raw.updatedAt);
+      if (settingsTs > 0) updatedAtBySection.siteConfig = settingsTs;
+      if (Array.isArray(raw.syncedCollections)) {
+        for (const item of raw.syncedCollections) {
+          if (typeof item === 'string' && item.trim()) {
+            syncedCollections.add(item.trim());
+          }
+        }
+      }
+      const cleaned = stripCloudMetaFields(raw) as Record<string, unknown>;
+      delete cleaned.id;
+      delete cleaned.syncedCollections;
+      siteConfig = cleaned as unknown as SiteConfig;
+    }
+
+    const extractList = <T,>(
+      snap: typeof expSnap,
+      sectionKey: keyof SectionTimestamps,
+      mapper?: (raw: Record<string, unknown>) => T
+    ): T[] | null => {
+      if (!snap) return null;
+      if (snap.empty) {
+        if (syncedCollections.has(sectionKey)) {
+          if (settingsTs > 0) updatedAtBySection[sectionKey] = settingsTs;
+          return [];
+        }
+        return null;
+      }
+      let maxTs = 0;
+      const rows = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        const ts = extractFirestoreTimestampMs(data.updatedAt);
+        if (ts > maxTs) maxTs = ts;
+        return {
+          id: d.id,
+          ...data,
+        };
+      });
+      if (maxTs > 0) updatedAtBySection[sectionKey] = maxTs;
+      return sortCloudDocsByOrder(rows).map((r) =>
+        mapper ? mapper(r) : (stripCloudMetaFields(r) as unknown as T)
+      );
+    };
+
+    const expeditions = extractList<Expedition>(expSnap, 'expeditions', unpackExpeditionFromCloud);
+    const guides = extractList<Guide>(guidesSnap, 'guides');
+    const products = extractList<Product>(prodSnap, 'products');
+    const posts = extractList<CommunityPost>(postsSnap, 'posts');
+    const reviews = extractList<UserReview>(revSnap, 'reviews');
+
+    const hasCloudData = Boolean(
+      siteConfig ||
+        expeditions !== null ||
+        guides !== null ||
+        products !== null ||
+        posts !== null ||
+        reviews !== null
+    );
+
+    return {
+      hasCloudData,
+      siteConfig,
+      expeditions,
+      guides,
+      products,
+      posts,
+      reviews,
+      updatedAtBySection,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export async function saveSiteConfigToCloud(
+  cfg: SiteConfig,
+  syncedCollections?: string[]
+): Promise<void> {
+  const uid = assertCloudWriter();
+  const payload = buildSiteSettingsPayload(
+    cfg,
+    uid,
+    serverTimestamp(),
+    syncedCollections ?? [...CLOUD_COLLECTION_SECTIONS]
+  );
+  try {
+    await setDoc(doc(db, 'site_settings', 'main'), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'site_settings/main');
+  }
+}
+
+/**
+ * Syncs a collection to Firestore using per-document setDoc/deleteDoc calls instead of
+ * a single multi-document writeBatch. This ensures every request evaluates rules for only
+ * one document, preventing Firestore's 1,000-expression per-request rule ceiling from
+ * rejecting large batches (e.g. expeditions with 36 validated fields).
+ */
+async function syncCollectionToCloud<T>(
+  collectionName: string,
+  items: T[],
+  builder: (
+    item: T,
+    orderIndex: number,
+    uid: string,
+    updatedAt: unknown
+  ) => { docId: string; payload: Record<string, unknown> },
+  options?: { forceWriteAll?: boolean }
+): Promise<void> {
+  const uid = assertCloudWriter();
+  const colRef = collection(db, collectionName);
+  const forceWriteAll = Boolean(options?.forceWriteAll);
+
+  const existingNormalized = new Map<string, string>();
+  try {
+    const existingSnap = await getDocs(query(colRef, limit(100)));
+    for (const d of existingSnap.docs) {
+      const data = d.data() as Record<string, unknown>;
+      existingNormalized.set(d.id, normalizeForCloudDiff({ id: d.id, ...data }));
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, collectionName);
+  }
+
+  const nextDocs = items.slice(0, 100).map((item, idx) =>
+    builder(item, idx, uid, serverTimestamp())
+  );
+  const nextIdSet = new Set(nextDocs.map((d) => d.docId));
+  const idsToDelete = Array.from(existingNormalized.keys()).filter((id) => !nextIdSet.has(id));
+
+  type WriteOp =
+    | { kind: 'set'; docId: string; payload: Record<string, unknown> }
+    | { kind: 'delete'; docId: string };
+
+  const ops: WriteOp[] = [];
+  for (const d of nextDocs) {
+    const prevHash = existingNormalized.get(d.docId);
+    const nextHash = normalizeForCloudDiff(d.payload);
+    if (forceWriteAll || prevHash === undefined || prevHash !== nextHash) {
+      ops.push({ kind: 'set', docId: d.docId, payload: d.payload });
+    }
+  }
+  for (const docId of idsToDelete) {
+    ops.push({ kind: 'delete', docId });
+  }
+
+  await runWithConcurrency(ops, WRITE_CONCURRENCY, async (op) => {
+    const ref = doc(db, collectionName, op.docId);
+    try {
+      if (op.kind === 'set') {
+        await setDoc(ref, op.payload);
+      } else {
+        await deleteDoc(ref);
+      }
+    } catch (error) {
+      handleFirestoreError(
+        error,
+        op.kind === 'set' ? OperationType.WRITE : OperationType.DELETE,
+        `${collectionName}/${op.docId}`
+      );
+    }
+  });
+}
+
+export async function syncExpeditionsToCloud(
+  expeditions: Expedition[],
+  options?: { forceWriteAll?: boolean }
+): Promise<void> {
+  await syncCollectionToCloud('expeditions', expeditions, buildExpeditionPayload, options);
+}
+
+export async function syncGuidesToCloud(
+  guides: Guide[],
+  options?: { forceWriteAll?: boolean }
+): Promise<void> {
+  await syncCollectionToCloud('guides', guides, buildGuidePayload, options);
+}
+
+export async function syncProductsToCloud(
+  products: Product[],
+  options?: { forceWriteAll?: boolean }
+): Promise<void> {
+  await syncCollectionToCloud('products', products, buildProductPayload, options);
+}
+
+export async function syncPostsToCloud(
+  posts: CommunityPost[],
+  options?: { forceWriteAll?: boolean }
+): Promise<void> {
+  await syncCollectionToCloud('posts', posts, buildPostPayload, options);
+}
+
+export async function syncReviewsToCloud(
+  reviews: UserReview[],
+  options?: { forceWriteAll?: boolean }
+): Promise<void> {
+  await syncCollectionToCloud('reviews', reviews, buildReviewPayload, options);
+}
+
+export async function saveAllSiteStateToCloud(snapshot: LocalSiteStateSnapshot): Promise<void> {
+  assertCloudWriter();
+  const opts = { forceWriteAll: true };
+  await Promise.all([
+    saveSiteConfigToCloud(snapshot.siteConfig, [...CLOUD_COLLECTION_SECTIONS]),
+    syncExpeditionsToCloud(snapshot.expeditions, opts),
+    syncGuidesToCloud(snapshot.guides, opts),
+    syncProductsToCloud(snapshot.products, opts),
+    syncPostsToCloud(snapshot.posts, opts),
+    syncReviewsToCloud(snapshot.reviews, opts),
+  ]);
+}
+
+function estimateBase64Bytes(dataUrl: string): number {
+  const commaIdx = dataUrl.indexOf(',');
+  const b64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  return Math.max(1, Math.floor((b64.length * 3) / 4));
+}
+
+function loadImageElement(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('No se pudo procesar la imagen para guardarla en la nube.'));
+    img.src = src;
+  });
+}
+
+export async function compressImageForCloud(
+  dataUrl: string,
+  preferredMimeType: string
+): Promise<{ dataUrl: string; mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; sizeBytes: number }> {
+  const normalizedMime =
+    preferredMimeType === 'image/png' || preferredMimeType === 'image/webp'
+      ? preferredMimeType
+      : 'image/jpeg';
+
+  const currentBytes = estimateBase64Bytes(dataUrl);
+  if (dataUrl.length <= MAX_CLOUD_DATA_URL_LEN && currentBytes <= MAX_CLOUD_SIZE_BYTES) {
+    return { dataUrl, mimeType: normalizedMime, sizeBytes: currentBytes };
+  }
+
+  const img = await loadImageElement(dataUrl);
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('No se pudo inicializar el lienzo de compresión de imagen.');
+  }
+
+  const maxDims = [1280, 960, 760, 580];
+  const qualities = [0.82, 0.72, 0.62, 0.52];
+  const outputMime: 'image/webp' | 'image/jpeg' =
+    normalizedMime === 'image/png' ? 'image/webp' : 'image/jpeg';
+
+  for (const maxDim of maxDims) {
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+    canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    for (const q of qualities) {
+      const encoded = canvas.toDataURL(outputMime, q);
+      const bytes = estimateBase64Bytes(encoded);
+      const actualMime: 'image/jpeg' | 'image/png' | 'image/webp' = encoded.startsWith(
+        'data:image/webp'
+      )
+        ? 'image/webp'
+        : encoded.startsWith('data:image/png')
+        ? 'image/png'
+        : 'image/jpeg';
+
+      if (encoded.length <= MAX_CLOUD_DATA_URL_LEN && bytes <= MAX_CLOUD_SIZE_BYTES) {
+        return { dataUrl: encoded, mimeType: actualMime, sizeBytes: bytes };
+      }
+    }
+  }
+
+  const fallback = canvas.toDataURL('image/jpeg', 0.45);
+  return {
+    dataUrl: fallback.slice(0, MAX_CLOUD_DATA_URL_LEN),
+    mimeType: 'image/jpeg',
+    sizeBytes: Math.min(MAX_CLOUD_SIZE_BYTES, estimateBase64Bytes(fallback)),
+  };
+}
+
+export async function uploadImageToCloudMedia(
+  rawDataUrl: string,
+  filename: string,
+  mimeType: string
+): Promise<string> {
+  const uid = assertCloudWriter();
+  const compressed = await compressImageForCloud(rawDataUrl, mimeType);
+  const rand = Math.random().toString(36).slice(2, 8);
+  const mediaId = sanitizeDocId(`img_${Date.now().toString(36)}_${rand}`, 'img');
+  const safeFilename = (filename || 'imagen.jpg').trim().slice(0, 160) || 'imagen.jpg';
+
+  const payload = {
+    id: mediaId,
+    filename: safeFilename,
+    mimeType: compressed.mimeType,
+    kind: 'image',
+    dataUrl: compressed.dataUrl,
+    sizeBytes: compressed.sizeBytes,
+    uploadedBy: sanitizeDocId(uid, 'admin'),
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'site_media', mediaId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `site_media/${mediaId}`);
+  }
+
+  mediaCache.set(mediaId, compressed.dataUrl);
+  return buildCloudMediaRef(mediaId);
+}
+
+export async function resolveCloudMediaUrl(url: string | null | undefined): Promise<string | null> {
+  if (!url) return null;
+  if (!isCloudMediaRef(url)) return url;
+
+  const mediaId = extractCloudMediaId(url);
+  if (!mediaId) return null;
+
+  const cached = mediaCache.get(mediaId);
+  if (cached) return cached;
+
+  const pending = inFlightMedia.get(mediaId);
+  if (pending) return pending;
+
+  const fetchPromise = (async () => {
+    try {
+      const snap = await getDoc(doc(db, 'site_media', mediaId));
+      if (!snap.exists()) return null;
+      const data = snap.data() as { dataUrl?: unknown };
+      if (typeof data.dataUrl === 'string' && data.dataUrl.startsWith('data:image/')) {
+        mediaCache.set(mediaId, data.dataUrl);
+        return data.dataUrl;
+      }
+      return null;
+    } catch (error) {
+      try {
+        handleFirestoreError(error, OperationType.GET, `site_media/${mediaId}`);
+      } catch {
+        return null;
+      }
+    } finally {
+      inFlightMedia.delete(mediaId);
+    }
+  })();
+
+  inFlightMedia.set(mediaId, fetchPromise);
+  return fetchPromise;
+}
+
+export function useResolvedMediaUrl(url: string | null | undefined): string {
+  const [resolved, setResolved] = useState<string>(() => {
+    if (!url) return '';
+    if (!isCloudMediaRef(url)) return url;
+    const id = extractCloudMediaId(url);
+    return (id && mediaCache.get(id)) || '';
+  });
+
+  useEffect(() => {
+    if (!url) {
+      setResolved('');
+      return;
+    }
+    if (!isCloudMediaRef(url)) {
+      setResolved(url);
+      return;
+    }
+
+    const id = extractCloudMediaId(url);
+    if (id && mediaCache.has(id)) {
+      setResolved(mediaCache.get(id) || '');
+      return;
+    }
+
+    let cancelled = false;
+    void resolveCloudMediaUrl(url).then((dataUrl) => {
+      if (!cancelled) {
+        setResolved(dataUrl || '');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+
+  return resolved;
+}
+
+function normalizeImageInputDataUrl(rawDataOrBase64: string, mimeType: string): string {
+  const clean = String(rawDataOrBase64 || '').trim();
+  if (clean.startsWith('data:')) return clean;
+  const safeMime =
+    mimeType === 'image/png' || mimeType === 'image/webp' ? mimeType : 'image/jpeg';
+  return `data:${safeMime};base64,${clean}`;
+}
+
+export async function saveUserProfileToCloud(user: MemberUser): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.uid || !fbUser.emailVerified) return;
+  const targetUid = sanitizeDocId(fbUser.uid, 'user');
+  const payload = buildUserProfilePayload(user, targetUid, new Date().toISOString());
+  try {
+    await setDoc(doc(db, 'users', targetUid), payload);
+  } catch (error) {
+    console.warn('No se pudo guardar el perfil de usuario en Firestore:', error);
+  }
+}
+
+export async function loadUserProfileFromCloud(
+  uid?: string | null
+): Promise<MemberUser | null> {
+  const targetUid = sanitizeDocId(uid || auth.currentUser?.uid || '', '');
+  if (!targetUid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'users', targetUid));
+    if (!snap.exists()) return null;
+    return unpackUserProfileFromCloud({
+      uid: snap.id,
+      ...(snap.data() as Record<string, unknown>),
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function uploadReceiptToCloudMedia(
+  rawDataOrBase64: string,
+  filename: string,
+  mimeType: string
+): Promise<string | null> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.uid || !fbUser.emailVerified) return null;
+  try {
+    const dataUrl = normalizeImageInputDataUrl(rawDataOrBase64, mimeType);
+    const compressed = await compressImageForCloud(dataUrl, mimeType);
+    const rand = Math.random().toString(36).slice(2, 8);
+    const mediaId = sanitizeDocId(`rcpt_${Date.now().toString(36)}_${rand}`, 'rcpt');
+    const safeFilename = (filename || 'comprobante.jpg').trim().slice(0, 160) || 'comprobante.jpg';
+
+    const payload = {
+      id: mediaId,
+      filename: safeFilename,
+      mimeType: compressed.mimeType,
+      kind: 'image',
+      dataUrl: compressed.dataUrl,
+      sizeBytes: compressed.sizeBytes,
+      uploadedBy: sanitizeDocId(fbUser.uid, 'user'),
+      createdAt: serverTimestamp(),
+    };
+
+    await setDoc(doc(db, 'receipt_media', mediaId), payload);
+    receiptCache.set(mediaId, compressed.dataUrl);
+    return buildCloudReceiptRef(mediaId);
+  } catch (error) {
+    console.warn('No se pudo respaldar el comprobante en Firestore:', error);
+    return null;
+  }
+}
+
+export async function resolveCloudReceiptUrl(
+  url: string | null | undefined
+): Promise<string | null> {
+  if (!url) return null;
+  if (!isCloudReceiptRef(url)) return url;
+
+  const mediaId = extractCloudReceiptId(url);
+  if (!mediaId) return null;
+
+  const cached = receiptCache.get(mediaId);
+  if (cached) return cached;
+
+  const pending = inFlightReceipts.get(mediaId);
+  if (pending) return pending;
+
+  const fetchPromise = (async () => {
+    try {
+      const snap = await getDoc(doc(db, 'receipt_media', mediaId));
+      if (!snap.exists()) return null;
+      const data = snap.data() as { dataUrl?: unknown };
+      if (typeof data.dataUrl === 'string' && data.dataUrl.startsWith('data:image/')) {
+        receiptCache.set(mediaId, data.dataUrl);
+        return data.dataUrl;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      inFlightReceipts.delete(mediaId);
+    }
+  })();
+
+  inFlightReceipts.set(mediaId, fetchPromise);
+  return fetchPromise;
+}
+
+export function useResolvedReceiptUrl(
+  primaryUrl: string | null | undefined,
+  fallbackCloudUrl?: string | null
+): { src: string; onError: () => void } {
+  const [fallbackMode, setFallbackMode] = useState(false);
+  const [resolvedCloud, setResolvedCloud] = useState<string>(() => {
+    const candidate = isCloudReceiptRef(primaryUrl) ? primaryUrl : fallbackCloudUrl;
+    if (!candidate) return '';
+    if (!isCloudReceiptRef(candidate)) return candidate;
+    const id = extractCloudReceiptId(candidate);
+    return (id && receiptCache.get(id)) || '';
+  });
+
+  useEffect(() => {
+    setFallbackMode(false);
+  }, [primaryUrl, fallbackCloudUrl]);
+
+  useEffect(() => {
+    const targetRef = isCloudReceiptRef(primaryUrl)
+      ? primaryUrl
+      : fallbackMode && fallbackCloudUrl
+      ? fallbackCloudUrl
+      : null;
+
+    if (!targetRef) {
+      setResolvedCloud('');
+      return;
+    }
+
+    if (!isCloudReceiptRef(targetRef)) {
+      setResolvedCloud(targetRef);
+      return;
+    }
+
+    const id = extractCloudReceiptId(targetRef);
+    if (id && receiptCache.has(id)) {
+      setResolvedCloud(receiptCache.get(id) || '');
+      return;
+    }
+
+    let cancelled = false;
+    void resolveCloudReceiptUrl(targetRef).then((dataUrl) => {
+      if (!cancelled) {
+        setResolvedCloud(dataUrl || '');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [primaryUrl, fallbackCloudUrl, fallbackMode]);
+
+  const effectiveSrc = isCloudReceiptRef(primaryUrl)
+    ? resolvedCloud
+    : fallbackMode && fallbackCloudUrl
+    ? resolvedCloud || fallbackCloudUrl
+    : primaryUrl || resolvedCloud || '';
+
+  return {
+    src: effectiveSrc,
+    onError: () => {
+      if (!fallbackMode && fallbackCloudUrl && !isCloudReceiptRef(primaryUrl)) {
+        setFallbackMode(true);
+      }
+    },
+  };
+}
+
+export async function saveReservationToCloud(reservation: Reservation): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.uid || !fbUser.emailVerified) return;
+  const enriched: Reservation = {
+    ...reservation,
+    firebaseUid: reservation.firebaseUid || fbUser.uid,
+  };
+  const { docId, payload } = buildReservationCloudPayload(
+    enriched,
+    fbUser.uid,
+    serverTimestamp()
+  );
+  try {
+    await setDoc(doc(db, 'reservations', docId), payload);
+  } catch (error) {
+    console.warn(`No se pudo guardar la reserva ${docId} en Firestore:`, error);
+  }
+}
+
+export async function saveOrderToCloud(order: Order): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.uid || !fbUser.emailVerified) return;
+  const enriched: Order = {
+    ...order,
+    firebaseUid: order.firebaseUid || fbUser.uid,
+  };
+  const { docId, payload } = buildOrderCloudPayload(enriched, fbUser.uid, serverTimestamp());
+  try {
+    await setDoc(doc(db, 'orders', docId), payload);
+  } catch (error) {
+    console.warn(`No se pudo guardar el pedido ${docId} en Firestore:`, error);
+  }
+}
+
+export async function saveInquiryToCloud(inquiry: Inquiry): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.uid || !fbUser.emailVerified) return;
+  const enriched: Inquiry = {
+    ...inquiry,
+    firebaseUid: inquiry.firebaseUid || fbUser.uid,
+  };
+  const { docId, payload } = buildInquiryCloudPayload(enriched, fbUser.uid, serverTimestamp());
+  try {
+    await setDoc(doc(db, 'inquiries', docId), payload);
+  } catch (error) {
+    console.warn(`No se pudo guardar la consulta ${docId} en Firestore:`, error);
+  }
+}
+
+export async function saveWhatsappCampaignToCloud(
+  dispatch: EventWhatsappDispatch
+): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.uid || !fbUser.emailVerified) return;
+  const { docId, payload } = buildWhatsappCampaignCloudPayload(
+    dispatch,
+    fbUser.uid,
+    serverTimestamp()
+  );
+  try {
+    await setDoc(doc(db, 'whatsapp_campaigns', docId), payload);
+  } catch (error) {
+    console.warn(`No se pudo guardar campaña WhatsApp ${docId} en Firestore:`, error);
+  }
+}
+
+const TOMBSTONE_COLLECTION_MAP: Partial<Record<DeletedRecordKind, string>> = {
+  reservations: 'reservations',
+  orders: 'orders',
+  inquiries: 'inquiries',
+  expeditions: 'expeditions',
+  guides: 'guides',
+  products: 'products',
+  posts: 'posts',
+  reviews: 'reviews',
+};
+
+export async function recordAdminTombstoneInCloud(
+  kind: DeletedRecordKind,
+  id: string
+): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.uid || !fbUser.emailVerified) return;
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return;
+  const docId = sanitizeDocId(`${kind}__${cleanId}`, 'tomb');
+  try {
+    await setDoc(doc(db, 'admin_tombstones', docId), {
+      id: docId,
+      kind,
+      recordId: cleanId.slice(0, 128),
+      deletedBy: sanitizeDocId(fbUser.uid, 'admin'),
+      deletedAt: serverTimestamp(),
+    });
+    const colName = TOMBSTONE_COLLECTION_MAP[kind];
+    if (colName) {
+      await deleteDoc(doc(db, colName, sanitizeDocId(cleanId, kind))).catch(() => {});
+    }
+  } catch (error) {
+    console.warn(`No se pudo registrar eliminación manual ${kind}/${cleanId} en la nube:`, error);
+  }
+}
+
+export interface OperationalCloudSnapshot {
+  hasData: boolean;
+  users: MemberUser[];
+  reservations: Reservation[];
+  orders: Order[];
+  inquiries: Inquiry[];
+  guestConsents: GuestConsentProfile[];
+  eventWhatsappDispatches: Record<string, EventWhatsappDispatch>;
+  deletedRecordIds: DeletedRecordIds;
+}
+
+export async function loadOperationalCloudState(params: {
+  isAdmin: boolean;
+  uid?: string | null;
+}): Promise<OperationalCloudSnapshot> {
+  const empty: OperationalCloudSnapshot = {
+    hasData: false,
+    users: [],
+    reservations: [],
+    orders: [],
+    inquiries: [],
+    guestConsents: [],
+    eventWhatsappDispatches: {},
+    deletedRecordIds: { ...EMPTY_DELETED_RECORD_IDS },
+  };
+  const fbUser = auth.currentUser;
+  const targetUid = params.uid || fbUser?.uid || null;
+  if (!fbUser || !targetUid || !fbUser.emailVerified) return empty;
+
+  try {
+    const cleanUid = sanitizeDocId(targetUid, 'user');
+    const [
+      usersSnap,
+      resSnap,
+      ordersSnap,
+      inquiriesSnap,
+      guestsSnap,
+      waSnap,
+      tombSnap,
+    ] = await Promise.all([
+      params.isAdmin
+        ? getDocs(query(collection(db, 'users'), limit(200))).catch(() => null)
+        : getDoc(doc(db, 'users', cleanUid)).catch(() => null),
+      params.isAdmin
+        ? getDocs(query(collection(db, 'reservations'), limit(300))).catch(() => null)
+        : getDocs(
+            query(collection(db, 'reservations'), where('firebaseUid', '==', cleanUid), limit(100))
+          ).catch(() => null),
+      params.isAdmin
+        ? getDocs(query(collection(db, 'orders'), limit(200))).catch(() => null)
+        : getDocs(
+            query(collection(db, 'orders'), where('firebaseUid', '==', cleanUid), limit(100))
+          ).catch(() => null),
+      params.isAdmin
+        ? getDocs(query(collection(db, 'inquiries'), limit(200))).catch(() => null)
+        : getDocs(
+            query(collection(db, 'inquiries'), where('firebaseUid', '==', cleanUid), limit(100))
+          ).catch(() => null),
+      params.isAdmin
+        ? getDocs(query(collection(db, 'guest_consents'), limit(300))).catch(() => null)
+        : Promise.resolve(null),
+      params.isAdmin
+        ? getDocs(query(collection(db, 'whatsapp_campaigns'), limit(100))).catch(() => null)
+        : Promise.resolve(null),
+      params.isAdmin
+        ? getDocs(query(collection(db, 'admin_tombstones'), limit(500))).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    const users: MemberUser[] = [];
+    if (usersSnap && 'docs' in usersSnap) {
+      for (const d of usersSnap.docs) {
+        users.push(unpackUserProfileFromCloud({ uid: d.id, ...(d.data() as Record<string, unknown>) }));
+      }
+    } else if (usersSnap && 'exists' in usersSnap && usersSnap.exists()) {
+      users.push(
+        unpackUserProfileFromCloud({
+          uid: usersSnap.id,
+          ...(usersSnap.data() as Record<string, unknown>),
+        })
+      );
+    }
+
+    const reservations = resSnap
+      ? resSnap.docs.map((d) =>
+          unpackReservationFromCloud({ id: d.id, ...(d.data() as Record<string, unknown>) })
+        )
+      : [];
+    const orders = ordersSnap
+      ? ordersSnap.docs.map((d) =>
+          unpackOrderFromCloud({ id: d.id, ...(d.data() as Record<string, unknown>) })
+        )
+      : [];
+    const inquiries = inquiriesSnap
+      ? inquiriesSnap.docs.map((d) =>
+          unpackInquiryFromCloud({ id: d.id, ...(d.data() as Record<string, unknown>) })
+        )
+      : [];
+    const guestConsents = guestsSnap
+      ? guestsSnap.docs.map((d) =>
+          unpackGuestConsentFromCloud({ id: d.id, ...(d.data() as Record<string, unknown>) })
+        )
+      : [];
+
+    const eventWhatsappDispatches: Record<string, EventWhatsappDispatch> = {};
+    if (waSnap) {
+      for (const d of waSnap.docs) {
+        const unpacked = unpackWhatsappCampaignFromCloud({
+          id: d.id,
+          ...(d.data() as Record<string, unknown>),
+        });
+        if (unpacked.eventId) {
+          eventWhatsappDispatches[unpacked.eventId] = unpacked;
+        }
+      }
+    }
+
+    let deletedRecordIds: DeletedRecordIds = { ...EMPTY_DELETED_RECORD_IDS };
+    if (tombSnap) {
+      const collected: Partial<DeletedRecordIds> = {};
+      for (const d of tombSnap.docs) {
+        const data = d.data() as { kind?: unknown; recordId?: unknown };
+        const k = String(data.kind || '') as DeletedRecordKind;
+        const rid = String(data.recordId || '').trim();
+        if (rid && k in EMPTY_DELETED_RECORD_IDS) {
+          if (!collected[k]) collected[k] = [];
+          collected[k]!.push(rid);
+        }
+      }
+      deletedRecordIds = mergeDeletedRecordIds(EMPTY_DELETED_RECORD_IDS, collected);
+    }
+
+    const hasData =
+      users.length > 0 ||
+      reservations.length > 0 ||
+      orders.length > 0 ||
+      inquiries.length > 0 ||
+      guestConsents.length > 0 ||
+      Object.keys(eventWhatsappDispatches).length > 0;
+
+    return {
+      hasData,
+      users,
+      reservations,
+      orders,
+      inquiries,
+      guestConsents,
+      eventWhatsappDispatches,
+      deletedRecordIds,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export async function syncAdminsRegistryToCloud(
+  adminAccounts: AdminAccount[]
+): Promise<boolean> {
+  if (!canWriteToCloud()) return false;
+  const uid = assertCloudWriter();
+  const founder = PRIMARY_ADMIN_EMAIL.trim().toLowerCase();
+  const emailSet = new Set<string>([founder]);
+  const principalSet = new Set<string>([founder]);
+
+  for (const acc of adminAccounts || []) {
+    if (!acc || acc.active === false) continue;
+    const cleanEmail = String(acc.email || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) continue;
+    if (acc.role === 'principal') {
+      principalSet.add(cleanEmail);
+      emailSet.add(cleanEmail);
+    } else if (acc.role === 'sub_principal') {
+      emailSet.add(cleanEmail);
+    }
+  }
+
+  const principalEmails = Array.from(principalSet).slice(0, 20);
+  const emails = Array.from(emailSet).slice(0, 50);
+
+  try {
+    await setDoc(doc(db, 'admins_registry', 'main'), {
+      id: 'main',
+      emails,
+      principalEmails,
+      updatedBy: sanitizeDocId(uid, 'admin'),
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch (error) {
+    const code =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: unknown }).code || '')
+        : '';
+    const msg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (code.includes('permission-denied') || msg.includes('permission')) {
+      return false;
+    }
+    console.warn('Error sincronizando registro de administradores en Firestore:', error);
+    return false;
+  }
+}
+
+export async function syncOperationalStateToCloud(
+  overview: Pick<
+    AdminOverviewPayload,
+    | 'reservations'
+    | 'orders'
+    | 'inquiries'
+    | 'guestConsents'
+    | 'eventWhatsappDispatches'
+    | 'users'
+    | 'deletedRecordIds'
+  > & { adminAccounts?: AdminAccount[] }
+): Promise<void> {
+  const uid = assertCloudWriter();
+  type Op = () => Promise<void>;
+  const ops: Op[] = [];
+
+  if (Array.isArray(overview.adminAccounts) && overview.adminAccounts.length > 0) {
+    await syncAdminsRegistryToCloud(overview.adminAccounts);
+  }
+
+  for (const res of (overview.reservations || []).slice(0, 300)) {
+    const { docId, payload } = buildReservationCloudPayload(res, uid, serverTimestamp());
+    ops.push(() => setDoc(doc(db, 'reservations', docId), payload));
+  }
+  for (const ord of (overview.orders || []).slice(0, 200)) {
+    const { docId, payload } = buildOrderCloudPayload(ord, uid, serverTimestamp());
+    ops.push(() => setDoc(doc(db, 'orders', docId), payload));
+  }
+  for (const inq of (overview.inquiries || []).slice(0, 200)) {
+    const { docId, payload } = buildInquiryCloudPayload(inq, uid, serverTimestamp());
+    ops.push(() => setDoc(doc(db, 'inquiries', docId), payload));
+  }
+  for (const guest of (overview.guestConsents || []).slice(0, 300)) {
+    const { docId, payload } = buildGuestConsentCloudPayload(guest, uid, serverTimestamp());
+    ops.push(() => setDoc(doc(db, 'guest_consents', docId), payload));
+  }
+  for (const dispatch of Object.values(overview.eventWhatsappDispatches || {}).slice(0, 100)) {
+    const { docId, payload } = buildWhatsappCampaignCloudPayload(
+      dispatch,
+      uid,
+      serverTimestamp()
+    );
+    ops.push(() => setDoc(doc(db, 'whatsapp_campaigns', docId), payload));
+  }
+  for (const u of (overview.users || []).slice(0, 200)) {
+    const targetUid = u.firebaseUid ? sanitizeDocId(u.firebaseUid, 'user') : '';
+    if (!targetUid) continue;
+    const payload = buildUserProfilePayload(u, targetUid, new Date().toISOString());
+    ops.push(() => setDoc(doc(db, 'users', targetUid), payload));
+  }
+
+  const tombs = overview.deletedRecordIds;
+  if (tombs) {
+    (Object.keys(EMPTY_DELETED_RECORD_IDS) as DeletedRecordKind[]).forEach((kind) => {
+      for (const recordId of (tombs[kind] || []).slice(0, 100)) {
+        const docId = sanitizeDocId(`${kind}__${recordId}`, 'tomb');
+        ops.push(() =>
+          setDoc(doc(db, 'admin_tombstones', docId), {
+            id: docId,
+            kind,
+            recordId: String(recordId).slice(0, 128),
+            deletedBy: sanitizeDocId(uid, 'admin'),
+            deletedAt: serverTimestamp(),
+          })
+        );
+      }
+    });
+  }
+
+  await runWithConcurrency(ops, WRITE_CONCURRENCY, async (fn) => {
+    try {
+      await fn();
+    } catch (error) {
+      console.warn('Error sincronizando registro operativo con Firestore:', error);
+    }
+  });
+}

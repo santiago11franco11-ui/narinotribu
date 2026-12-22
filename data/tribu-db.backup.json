@@ -1,0 +1,1927 @@
+{
+  "expeditions": [
+    {
+      "mealOptions": [
+        "Estándar",
+        "Vegetariana",
+        "Vegana"
+      ],
+      "mealEnabled": false,
+      "itinerary": [
+        {
+          "activity": "Encuentro y salida hacia la ruta",
+          "time": "06:00"
+        },
+        {
+          "time": "14:00",
+          "activity": "Cierre y regreso"
+        }
+      ],
+      "guideName": "Juandaventuras",
+      "minorMaxAge": 17,
+      "meetingPoint": "Plaza de Nariño, Pasto · 11:00PM",
+      "groupDiscountPercent": 0,
+      "groupDiscountTiers": [],
+      "guideId": "guide-3346884e",
+      "minorDiscountPercent": 0,
+      "groupDiscountMinSpots": null,
+      "description": "🌋 *ASCENSO AL VOLCÁN CHILES*\n\nConquista la montaña de la frontera Ecuador junto a *Nariño Tribu* \n*RNT: 299665*\n🤝 Asesores en ventas: *JuandAventuras y Explora Sin Fronteras*\n\n🏔️ *Cumbre:* 4.748 msnm\n\n💰 *Valor:* $150.000\n\n✅ *El tour incluye*\n🚍 Transporte ida y regreso\n👨‍🦯 Líder de expedición\n🍝Almuerzo\n⛑️ Primeros auxilios\n🏅Medalla\n\nLlevar comida para desayunar en la Cumbre. \n\n🕒 *Itinerario*\n\n📍 *Salida sábado desde Pasto:* 11:00 pm plaza Nariño\n\n📍 *Salida sábado desde Pasto:* 1:00 am recogida Ipiales puente Rumichaca\n\n📍 *Llegada al refugió chiles:*\n3:00 am\n\n🥾 *Inicio del ascenso:*\n3:30 am\n\n⏱️ *Tiempo estimado de caminata*\n• Subida: 3 a 4 horas\n• Bajada: 4 horas\n\n📍 *Hora aproximada de llegada a Pasto:*\n4:00 pm\n\n💳 *Reserva de cupo*\nAPLICA TÉRMINOS Y CONDICIONES\n\n⚠️ *Política de cancelación*\n\nSi no puedes asistir debes informar *mínimo con una semana de anticipación para intentar vender su cupo*\n\n🌋 *Vive una experiencia única visitando la montaña más alta de Nariño.*",
+      "altitudeMeters": 4748,
+      "municipality": "Frontera, Nariño -Ecuador",
+      "totalSpots": 20,
+      "isPromo": true,
+      "departures": [
+        {
+          "id": "dep-new-mxk0xhv1",
+          "dateISO": "2027-01-17",
+          "dateLabel": "17 Ene 2027",
+          "totalSpots": 20,
+          "availableSpots": 20
+        }
+      ],
+      "ecosystem": "Volcán",
+      "dateLabel": "17 Ene 2027",
+      "subtitle": "Ruta de ecoturismo comunitario en Nariño",
+      "duration": "1 día · 8 horas",
+      "includes": [
+        "Líder de expedición local certificado",
+        "Seguro de asistencia en ruta",
+        "Aporte comunitario"
+      ],
+      "difficulty": "Media",
+      "dateISO": "2027-01-17",
+      "availableSpots": 20,
+      "id": "exp-b50e75b5",
+      "featured": true,
+      "slug": "volcan-chiles-5y4",
+      "priceCOP": 150000,
+      "imageUrl": "tribu-media://img_mxk0zzz9_0xm311",
+      "title": "Volcan Chiles"
+    },
+    {
+      "guideName": "Luis Guerrero",
+      "itinerary": [
+        {
+          "activity": "Encuentro y salida hacia la ruta",
+          "time": "06:00"
+        },
+        {
+          "activity": "Cierre y regreso",
+          "time": "14:00"
+        }
+      ],
+      "availableSpots": 30,
+      "minorDiscountPercent": 20,
+      "description": "Recorrido acompañado por líderes de expedición locales de Nariño.",
+      "groupDiscountPercent": 0,
+      "mealEnabled": false,
+      "minorMaxAge": 17,
+      "mealOptions": [
+        "Estándar",
+        "Vegetariana",
+        "Vegana"
+      ],
+      "meetingPoint": "Plaza de Nariño, Pasto · 09:00PM",
+      "guideId": "guide-mateo",
+      "totalSpots": 30,
+      "groupDiscountMinSpots": null,
+      "departures": [
+        {
+          "id": "dep-new-1",
+          "dateISO": "2026-12-20",
+          "dateLabel": "20 Dic 2026",
+          "totalSpots": 30,
+          "availableSpots": 30
+        }
+      ],
+      "altitudeMeters": 4750,
+      "dateISO": "2026-12-20",
+      "ecosystem": "Volcán",
+      "dateLabel": "20 Dic 2026",
+      "difficulty": "Baja",
+      "isPromo": false,
+      "subtitle": "Ruta de ecoturismo comunitario en Nariño",
+      "duration": "1 día · 8 horas",
+      "includes": [
+        "Líder de expedición local certificado",
+        "Seguro de asistencia en ruta",
+        "Aporte comunitario"
+      ],
+      "municipality": "Cayambe-Ecuador",
+      "groupDiscountTiers": [],
+      "id": "exp-bb5d36f6",
+      "featured": false,
+      "priceCOP": 300000,
+      "imageUrl": "tribu-media://img_mxk0uc2a_ujchx8",
+      "slug": "nevado-cayambe-hag",
+      "title": "Nevado Cayambe"
+    },
+    {
+      "isPromo": false,
+      "departures": [
+        {
+          "id": "dep-new-1",
+          "dateISO": "2026-02-14",
+          "dateLabel": "14 Feb 2026",
+          "totalSpots": 14,
+          "availableSpots": 14
+        }
+      ],
+      "totalSpots": 14,
+      "description": "🏞️ *CAMINATA CASCADAS DE GENOY*\n🌿 ¡Vive una nueva aventura con Nariño Tribu Pasto! \n\n📍 *Destinos:*\n• Cascada Aguada 💦\n• Refugio 🌳\n\n💰 *VALOR POR PERSONA*\n$10.000\n\n📍 *PUNTO DE ENCUENTRO:*\nRumipamba \n⏰ Hora: 7:45 a. m.\n\n🎒 *¿QUÉ INCLUYE?*\n✅ Registro fotográfico \n✅ Líder de expedición\n✅ Primeros auxilios\n\n🥾 *¿QUÉ DEBES LLEVAR?*\n🔹 Ropa para mojarse\n🔹 Botas con buen agarre\n🔹 Desayuno\n🔹 Snacks\n🔹 Buena hidratación\n\n🚌 *TRANSPORTE:*\nAparte del valor de la caminata, debes llevar:\n• $2.700 para la ruta de ida.\n• $2.700 para la ruta de regreso.\n\n⏱️ *ITINERARIO*\n• Inicio de caminata: 9:00 a. m.\n• Tiempo de ida: 2 horas.\n• Tiempo de regreso: 3 horas.\n\n💳 *RESERVA DE CUPO*\nRealiza el pago total por Nequi:\n\n📲 3162270717\n👤 Luis Guerrero\n\nUna vez realizado el pago, envíanos el soporte junto con tus nombres y apellidos completos.\n\n🌄 ¡Prepárate para disfrutar de la naturaleza, las cascadas y una nueva aventura con Nariño Tribu!\n\n*¡Nos vemos en la montaña!* 🏔️",
+      "difficulty": "Baja",
+      "mealOptions": [
+        "Estándar",
+        "Vegetariana",
+        "Vegana"
+      ],
+      "minorMaxAge": 17,
+      "ecosystem": "Páramo",
+      "dateLabel": "14 Feb 2026",
+      "mealEnabled": false,
+      "meetingPoint": "Plaza de Nariño, Pasto · 06:00",
+      "altitudeMeters": 3100,
+      "dateISO": "2026-02-14",
+      "guideId": "guide-mateo",
+      "groupDiscountPercent": 0,
+      "groupDiscountTiers": [],
+      "groupDiscountMinSpots": null,
+      "municipality": "Pasto, Nariño",
+      "minorDiscountPercent": 0,
+      "guideName": "Luis Guerrero",
+      "itinerary": [
+        {
+          "time": "06:00",
+          "activity": "Encuentro y salida hacia la ruta"
+        },
+        {
+          "time": "14:00",
+          "activity": "Cierre y regreso"
+        }
+      ],
+      "subtitle": "Ruta de ecoturismo comunitario en Nariño",
+      "includes": [
+        "Líder de expedición local certificado",
+        "Seguro de asistencia en ruta",
+        "Aporte comunitario"
+      ],
+      "duration": "1 día · 8 horas",
+      "availableSpots": 14,
+      "id": "exp-5fcbc055",
+      "title": "Cascada del Refugio",
+      "imageUrl": "tribu-media://img_mxie6t3a_9q2iqn",
+      "slug": "cascada-del-refugio-asz",
+      "priceCOP": 10000,
+      "featured": false
+    },
+    {
+      "totalSpots": 20,
+      "departures": [
+        {
+          "id": "dep-new-mxibanga",
+          "dateISO": "2027-01-17",
+          "dateLabel": "17 Ene 2027",
+          "totalSpots": 20,
+          "availableSpots": 20
+        }
+      ],
+      "isPromo": false,
+      "altitudeMeters": 4640,
+      "municipality": "Imbabura, Ecuador",
+      "groupDiscountMinSpots": 8,
+      "difficulty": "Alta",
+      "dateISO": "2027-01-17",
+      "includes": [
+        "Líder de expedición local certificado",
+        "Seguro de asistencia en ruta",
+        "Aporte comunitario"
+      ],
+      "duration": "1 día · 8 horas",
+      "dateLabel": "17 Ene 2027",
+      "subtitle": "Ruta de ecoturismo comunitario en Nariño",
+      "ecosystem": "Volcán",
+      "minorDiscountPercent": 0,
+      "guideId": "guide-mateo",
+      "meetingPoint": "Plaza de Nariño, Pasto · 06:00",
+      "availableSpots": 20,
+      "mealOptions": [
+        "Estándar",
+        "Vegetariana",
+        "Vegana"
+      ],
+      "mealEnabled": false,
+      "minorMaxAge": 17,
+      "guideName": "Luis Guerrero",
+      "itinerary": [
+        {
+          "time": "06:00",
+          "activity": "Encuentro y salida hacia la ruta"
+        },
+        {
+          "time": "14:00",
+          "activity": "Cierre y regreso"
+        }
+      ],
+      "description": "🔥🏔️ *¡ASCENSO AL VOLCÁN IMBABURA – ECUADOR! 🇪🇨*🌋🥾\nNARIÑO TRIBU \nRNT:299665\n\n📅 *Domingo 22 de Noviembre*\n💰 *Valor por persona: $180.000*\n\n✨ *¿QUÉ INCLUYE?*\n✅ Transporte ida y regreso\n✅ Coordinador de viaje\n✅ Líder de expedición a cumbre\n✅ Almuerzo\n✅ Primeros auxilios\n✅ Medalla de participación 🏅\n\n🚌 *SALIDA DESDE PASTO:*\n📅 Sábado\n⏰ 7:00 p. m.\n\n🥪 *DESAYUNO:* Cada participante debe llevar su propio desayuno: sándwich, fruta y bebida caliente. *Evita llevar comida pesada.*\n\n🏔️ *¿CÓMO SERÁ LA AVENTURA?*\n\nLlegaremos a *Ibarra aproximadamente a las 3:30 a. m.* y continuaremos hasta el punto donde nos dejará el transporte.\n\n🌙 Desde allí iniciaremos una *caminata nocturna de aproximadamente 5 horas* hasta alcanzar la primera cumbre.\n⛰️ \n\n📸 Tendremos aproximadamente *20 minutos en la cumbre* para disfrutar, tomar fotografías y vivir este gran momento. Luego iniciaremos el descenso hasta el vehículo, tendremos nuestro almuerzo y emprenderemos el regreso a Pasto. 🇨🇴\n\n⚠️ *NIVEL DE DIFICULTAD:* 4/5\n🥾 Aventura de *media montaña*\n👤 *Apto para mayores de 15 años.*\n\n🎒 *EQUIPO OBLIGATORIO:*\n• Ropa de montaña (3 capas)\n• Bloqueador solar\n• Hidratación\n• Botas con buen agarre\n• Gorra\n• Impermeable\nOpcional:\nCasado y palo trekking. \n\n📲 *Nequi o DaviPlata:*\n*316 227 0717 – Luis Guerrero*\n\n📩 Envíanos el *soporte del pago + nombres y apellidos* para realizar tu registro.\n\n🌋 *¡ÚNETE A ESTA AVENTURA Y CONQUISTA EL VOLCÁN IMBABURA!*\n💪🏔️ *Nivel 4 de 5. ¿Estás listo para el reto?*🔥",
+      "groupDiscountTiers": [
+        {
+          "percent": 3,
+          "minSpots": 8
+        }
+      ],
+      "groupDiscountPercent": 3,
+      "id": "exp-3a7d5c58",
+      "priceCOP": 190000,
+      "imageUrl": "tribu-media://img_mxibbw5o_vdae1x",
+      "featured": true,
+      "title": "Volcán Imbabura",
+      "slug": "imbabura-tu2"
+    },
+    {
+      "dateISO": "2027-01-02",
+      "meetingPoint": "Parque Rumipamba, Pasto · 07:00",
+      "isPromo": false,
+      "groupDiscountMinSpots": null,
+      "availableSpots": 30,
+      "ecosystem": "Cañón",
+      "dateLabel": "02 Ene 2027",
+      "groupDiscountTiers": [],
+      "minorMaxAge": 17,
+      "difficulty": "Baja",
+      "mealEnabled": false,
+      "municipality": "Nariño, Nariño",
+      "mealOptions": [
+        "Estándar",
+        "Vegetariana",
+        "Vegana"
+      ],
+      "subtitle": "Cascada Esperanza en Nariño",
+      "minorDiscountPercent": 25,
+      "includes": [
+        "Líder de expedición local certificado",
+        "Seguro de asistencia en ruta",
+        "Aporte comunitario"
+      ],
+      "duration": "1 día · 8 horas",
+      "itinerary": [
+        {
+          "time": "06:00",
+          "activity": "Encuentro y salida hacia la ruta"
+        },
+        {
+          "activity": "Cierre y regreso",
+          "time": "14:00"
+        }
+      ],
+      "guideName": "Cristian Paz",
+      "departures": [
+        {
+          "id": "dep-new-1",
+          "dateISO": "2027-01-02",
+          "dateLabel": "02 Ene 2027",
+          "totalSpots": 30,
+          "availableSpots": 30
+        }
+      ],
+      "groupDiscountPercent": 0,
+      "mediaGallery": [
+        {
+          "kind": "social",
+          "id": "media-mxibajw2-5qie",
+          "url": "https://www.tiktok.com/@explorasinfronteras/video/7572952011394600200",
+          "title": "Cascada la esperanza"
+        }
+      ],
+      "totalSpots": 30,
+      "altitudeMeters": 2500,
+      "guideId": "guide-carmen",
+      "description": "La salida a la Cascada La Esperanza ubicada en Nariño, con una caminata de aproximadamente 2 horas desde Genoy. Es un recorrido muy sencillo y apto para personas desde los 9 años en adelante.\n\nAl final del trayecto es necesario ingresar por un pequeño tramo del río para llegar a la cascada. No representa ningún peligro, únicamente deberán mojarse los pies. 💦\n\n✅ Recomendaciones:\n* Llevar alimentación tipo almuerzo.\n* Ropa de cambio (si desean ingresar a la cascada).\n* Toalla.\n* Botas de buen agarre o calzado adecuado para caminata.\n\n📍 Punto de encuentro: Rumipamba.\n🕖 Hora de salida: 7:00 a.m.\n\n💰 Aporte Acompañamiento: $20.000 adultos\n$15.000 niños\n✅ Importante:\nEnvía tu comprobante de pago junto con tu nombre para confirmar tu asistencia.\n\n🚐llevar para Transporte:\n* Ida: $2.800 por persona.\n* Regreso: $2.800 por persona.\n\n¡Los esperamos para disfrutar de una excelente experiencia en la naturaleza! 🌿🏞️",
+      "id": "exp-8e752172",
+      "priceCOP": 20000,
+      "imageUrl": "tribu-media://img_mxia8824_90cubv",
+      "featured": false,
+      "title": "Cascada la Esperanza",
+      "slug": "cascada-la-esperanza-ndx"
+    },
+    {
+      "groupDiscountTiers": [],
+      "meetingPoint": "Plaza de Nariño, Pasto · 06:00",
+      "altitudeMeters": 5100,
+      "dateISO": "2027-01-24",
+      "guideName": "Cristian Paz",
+      "itinerary": [
+        {
+          "activity": "Encuentro y salida hacia la ruta",
+          "time": "06:00"
+        },
+        {
+          "time": "14:00",
+          "activity": "Cierre y regreso"
+        }
+      ],
+      "totalSpots": 20,
+      "departures": [
+        {
+          "id": "dep-new-1",
+          "dateISO": "2027-01-24",
+          "dateLabel": "24 Ene 2027",
+          "totalSpots": 20,
+          "availableSpots": 20
+        }
+      ],
+      "isPromo": true,
+      "difficulty": "Baja",
+      "dateLabel": "24 Ene 2027",
+      "availableSpots": 20,
+      "ecosystem": "Volcán",
+      "mealEnabled": false,
+      "duration": "1 día · 8 horas",
+      "includes": [
+        "Líder de expedición local certificado",
+        "Seguro de asistencia en ruta",
+        "Aporte comunitario"
+      ],
+      "minorMaxAge": 17,
+      "subtitle": "Ruta de ecoturismo comunitario en Nariño",
+      "groupDiscountPercent": 0,
+      "mealOptions": [
+        "Estándar",
+        "Vegetariana",
+        "Vegana"
+      ],
+      "municipality": "Quito-Ecuador",
+      "minorDiscountPercent": 0,
+      "guideId": "guide-carmen",
+      "description": "🌋 ¡CONQUISTA EL VOLCÁN COTOPAXI CON NARIÑO TRAVELS! \n💰 VALOR: PROMO ❤‍🔥\n• $270.000 desde Pasto\n✅ Importante:\nEnvía tu comprobante de pago junto con tu nombre para confirmar tu asistencia.\n✅ INCLUYE:\n• Transporte ida y regreso\n• Líderes de expedición autorizados\n• Desayuno y almuerzo\n• Ingresos autorizados\n• Asistencia médica\n• Registro fotográfico 📸\n🔥 ¡Llegó el día de la gran aventura! Vive la majestuosidad del Parque Nacional Cotopaxi en Ecuador. Un reto de altura para verdaderos aventureros. 💪\n📅 Fecha (cupos limitados)\n🗓️ 22 de Noviembre\n📍 PUNTOS DE ENCUENTRO (Cámara de comercio)\n• Pasto: 09:00 PM\n• Ipiales / Rumichaca: 11:45 PM (Puente Internacional de Rumichaca)\n🗺️ RUTA HACIA LAS NUBES\nAscenso progresivo explorando la biodiversidad andina:\n• Laguna de Limpio pungo (3.892 msnm) 🕊️\n• Refugio José Rivas (4.864 msnm) 🏠\n• Glaciares del Cotopaxi (5.100 msnm) ❄️\n⏱️ Caminata: 4 horas (ida y regreso)\n🎒 ¿QUÉ LLEVAR?\n✔️ Bloqueador solar y gafas oscuras (obligatorias)\n✔️ Ropa abrigada por capas (gorro, bufanda y guantes)\n✔️ Botas de montaña o de caucho (llevar doble media)\n✔️ Impermeable\n✔️ Muda completa de ropa (incluyendo zapatos)\n✔️ Bastón de trekking o apoyo\n✔️ Hidratación, snacks y bebida caliente ☕\n✔️ Dinero en dólares para gastos personales (Recuerdos) \n\n⚠️ RECOMENDACIONES\n• Puntualidad\n• Llevar cobija para el viaje, almohada de cuello\n• Excelente actitud 🙌\n\n❗ IMPORTANTE:\nNo hay devolución del dinero una vez realizada la reserva, debido a pagos anticipados en Ecuador.\n\n🔥 ¡Cupos limitados! Asegura el tuyo y vive esta experiencia única.",
+      "groupDiscountMinSpots": null,
+      "id": "exp-c44bf98e",
+      "title": "Visita Nevado Cotopaxi",
+      "featured": false,
+      "slug": "visita-nevado-cotopaxi-3us",
+      "imageUrl": "tribu-media://img_mxi1l5eg_xhzaix",
+      "priceCOP": 270000
+    },
+    {
+      "mealOptions": [
+        "Estándar",
+        "Vegetariana",
+        "Vegana"
+      ],
+      "mealEnabled": false,
+      "itinerary": [
+        {
+          "activity": "Encuentro Rumipamba",
+          "time": "08:00AM"
+        },
+        {
+          "time": "02:00PM",
+          "activity": "Cierre"
+        }
+      ],
+      "guideName": "Luis Guerrero",
+      "minorMaxAge": 17,
+      "meetingPoint": "Plaza de Nariño, Pasto · 06:00",
+      "groupDiscountPercent": 13,
+      "groupDiscountTiers": [
+        {
+          "percent": 13,
+          "minSpots": 6
+        },
+        {
+          "minSpots": 11,
+          "percent": 19
+        }
+      ],
+      "guideId": "guide-mateo",
+      "minorDiscountPercent": 0,
+      "groupDiscountMinSpots": 6,
+      "description": "La actividad de Torrentismo es apta para personas desde los 9 años en adelante. No necesitas tener experiencia previa, ya que nosotros te brindaremos toda la capacitación necesaria antes de realizar el descenso, con instructor certificado.\n\n💦 *Descenso: Cascada de 50 metros en Genoy.*\n\n💰 *Valor: $100.000 por persona actividad.*\n\nLa promo de $150mil si bajas 2 cascadas diferentes 🤩\n\nLos videos y fotos que tomamos te los obsequiados 🧗🏻‍♀️🧗🏼‍♂️\n\n📹📸🏞️ Si desea video especial con la gopro de  su trayecto que vaya una persona \nalado suyo grabando tiene un valor de$30.000\n\n🚐 Transporte:\nCada participante debe cubrir su transporte en bus urbano (valor del pasaje $2.800 por trayecto), además de llevar hidratación y un refrigerio.\n\n✅ Importante:\nEnvía tu comprobante de pago junto con tu nombre para confirmar tu asistencia.\n\n📍 Punto de encuentro: Rumipamba\n🕗 Hora: 7:45 a.m. (salida 8:00 a.m.)\n\n🎒 Recomendaciones:\n* Llevar dinero para el bus\n* Zapatos con buen agarre\n* Ropa que se pueda mojar (de secado rápido y que cubra brazos y piernas)\n* Si quieres salir mejor en las fotos 📸 usa *colores vivos*\n* Llevar algo de comida\n* Ropa de cambio\n\n¡Anímate a vivir esta gran aventura! 😎🌿",
+      "altitudeMeters": 2900,
+      "municipality": "Pasto, Nariño",
+      "totalSpots": 14,
+      "isPromo": false,
+      "departures": [
+        {
+          "id": "dep-new-1",
+          "dateISO": "2027-01-17",
+          "dateLabel": "17 Ene 2027",
+          "totalSpots": 14,
+          "availableSpots": 14
+        }
+      ],
+      "ecosystem": "Cañón",
+      "dateLabel": "17 Ene 2027",
+      "mediaGallery": [
+        {
+          "title": "Cascada Castillo Loma",
+          "url": "https://www.tiktok.com/@explorasinfronteras/video/7545568793620172037",
+          "kind": "social",
+          "id": "media-mxhztqsi-2pmc"
+        }
+      ],
+      "subtitle": "Deporte Extremo",
+      "duration": "1 día · 8 horas",
+      "includes": [
+        "Líder de expedición local",
+        "Aquiler de equipos",
+        "Instructor certificado"
+      ],
+      "difficulty": "Baja",
+      "dateISO": "2027-01-17",
+      "availableSpots": 14,
+      "id": "exp-1e688b2c",
+      "featured": true,
+      "imageUrl": "tribu-media://img_mxhzq996_rmuhtl",
+      "priceCOP": 100000,
+      "slug": "torrentismo-nxh",
+      "title": "Torrentismo"
+    },
+    {
+      "itinerary": [
+        {
+          "activity": "Encuentro plaza de Nariño",
+          "time": "07:00PM SABADO"
+        },
+        {
+          "activity": "Desayuno",
+          "time": "12:00AM"
+        },
+        {
+          "time": "1:00AM DOMINGO",
+          "activity": "Inicio de caminata"
+        },
+        {
+          "activity": "4 a 5 horas hasta la cumbre",
+          "time": "Tiempo estimado de caminata"
+        },
+        {
+          "activity": "llegada a Cumbre",
+          "time": "06:00AM"
+        },
+        {
+          "activity": "Almuerzo",
+          "time": "12:00PM"
+        },
+        {
+          "activity": "Retorno",
+          "time": "2:00PM"
+        },
+        {
+          "activity": "Llegada a Pasto",
+          "time": "6:00PM"
+        }
+      ],
+      "guideName": "Luis Guerrero",
+      "description": "🌋 *ASCENSO AL VOLCÁN CUMBAL*\n\nNARIÑO TRIBU\n🗂️ *RNT: 299665*\n🤝 Asesores en ventas: *JuandAventuras y Explora Sin Fronteras*\n\n🏔️ *Cumbre Chay:* 4.764 msnm\n\n💰 *Valor:* $150.000\n✅ Importante:\nEnvía tu comprobante de pago junto con tu nombre para confirmar tu asistencia.\n\n✅ *El tour incluye*\n\n🚍 Transporte ida y regreso\n🥞 Desayuno\n🍲 Almuerzo\n👨‍🦯 Líder de expedición\n⛑️ Primeros auxilios\n\n🕒 *Itinerario*\n\n📍 *Salida desde Pasto:* Sabado  7:00 pm plaza carnaval\n\n📍 *Llegada a Cumbal:*\n12:00 am – Desayuno\n\n🥾 *Inicio del ascenso:*\n1:00 am\n\n⏱️ *Tiempo estimado de caminata*\n• Subida: 5 horas\n• Bajada: 4 horas\n\n🍲 *Almuerzo:*\n2:00 pm en la cabaña\n\n📍 *Hora aproximada de llegada a Pasto:*\n6:00 pm\n\nEl valor total debe estar cancelado *5 días antes del evento* (puedes realizar abonos).\n\n⚠️ *Política de cancelación*\n\nSi no puedes asistir debes informar *mínimo con una semana de anticipación*.\nDespués de ese tiempo *no se realizan devoluciones*\n\n🌋 *Vive una experiencia única visitando la montaña más alta de Nariño.*",
+      "altitudeMeters": 4764,
+      "municipality": "Pasto, Nariño",
+      "guideId": "guide-mateo",
+      "minorMaxAge": 17,
+      "mealEnabled": true,
+      "mediaGallery": [
+        {
+          "id": "media-mxhz0uc1-fgkz",
+          "kind": "social",
+          "title": "Cumbre Cumbal",
+          "url": "https://www.tiktok.com/@explorasinfronteras/video/7597490152105069832"
+        }
+      ],
+      "mealOptions": [
+        "TRUCHA",
+        "POLLO",
+        "CERDO",
+        "VEGETARIONO"
+      ],
+      "difficulty": "Alta",
+      "dateISO": "2027-01-10",
+      "meetingPoint": "Plaza de Nariño, Pasto · 07:00 PM",
+      "availableSpots": 30,
+      "groupDiscountTiers": [
+        {
+          "minSpots": 8,
+          "percent": 4
+        },
+        {
+          "minSpots": 14,
+          "percent": 7
+        }
+      ],
+      "dateLabel": "10 Ene 2027",
+      "minorDiscountPercent": 27,
+      "ecosystem": "Volcán",
+      "departures": [
+        {
+          "id": "dep-new-1",
+          "dateISO": "2027-01-10",
+          "dateLabel": "10 Ene 2027",
+          "totalSpots": 30,
+          "availableSpots": 30
+        }
+      ],
+      "groupDiscountPercent": 4,
+      "groupDiscountMinSpots": 8,
+      "totalSpots": 30,
+      "includes": [
+        "Transporte ida y vuelta",
+        "Desayuno",
+        "Almuerzo",
+        "Líder de expedición local",
+        "Aporte comunitario"
+      ],
+      "duration": "1 día · 8 horas",
+      "subtitle": "Ruta de alta montaña",
+      "isPromo": false,
+      "id": "exp-3a68b437",
+      "priceCOP": 150000,
+      "imageUrl": "tribu-media://img_mxhxk0n9_8pumni",
+      "featured": true,
+      "title": "Volcán Cumbal",
+      "slug": "volcan-cumbal-q8w"
+    }
+  ],
+  "products": [],
+  "guides": [
+    {
+      "id": "guide-mateo",
+      "territory": "Pasto",
+      "role": "Líder de Expedición de Ecoturismo y Torrentismo",
+      "specialty": "Alta Montaña",
+      "name": "Luis Guerrero",
+      "yearsExperience": 16,
+      "specialties": [
+        "Alta Montaña",
+        "Aviturismo",
+        "Botánica de Páramo"
+      ],
+      "bio": "Nacido en San Juan de Pasto, apasionado por la aventura y el ecoturismo.",
+      "initials": "LG",
+      "certifications": [
+        "Registro Nacional de Turismo · Liderazgo de Expediciones",
+        "Primeros Auxilios en Áreas Remotas"
+      ],
+      "privateRates": null,
+      "languages": [
+        "Español",
+        "Inglés básico"
+      ],
+      "expeditionSlugs": [
+        "travesia-laguna-la-cocha-corota"
+      ]
+    },
+    {
+      "id": "guide-valeria",
+      "languages": [
+        "Español",
+        "Inglés"
+      ],
+      "expeditionSlugs": [
+        "sendero-frailejones-galeras",
+        "cumbre-laguna-verde-azufral"
+      ],
+      "specialties": [
+        "Aviturismo"
+      ],
+      "bio": "Aventurero bilingüe con experiencia en subir volcanes, nevados, torrentismo and others.",
+      "certifications": [
+        "Liderazgo de Expediciones de Montaña Nivel II",
+        "Gestión del Riesgo en Alta Montaña"
+      ],
+      "name": "Santiago Franco",
+      "role": "Auxiliar Bilingüe",
+      "privateRates": null,
+      "yearsExperience": 8,
+      "initials": "SF",
+      "specialty": "Aviturismo",
+      "territory": "Pasto"
+    },
+    {
+      "id": "guide-jairo",
+      "expeditionSlugs": [
+        "inmersion-bosque-niebla-nambi"
+      ],
+      "role": "Asistente Turística",
+      "languages": [
+        "Español",
+        "Inglés"
+      ],
+      "name": "Sara Melo",
+      "privateRates": null,
+      "yearsExperience": 5,
+      "specialties": [
+        "Fotografía y Cultura"
+      ],
+      "specialty": "Fotografía y Cultura",
+      "initials": "SM",
+      "territory": "Pasto",
+      "bio": "Tiene una mini cámara excelente, full HD, de Temu, graba en 4k, 5k y cualquier otro numero con K. Al contratarla debe incluirle hospedaje, desayuno, almuerzo, merienda, cena, transporte y videos con el Dron. Es muy temperamental, deben hablarle bonito, NO ESTRESARLA porque sino toma fotos mal. Posdata, duerme mucho. y mira debajo de los lentes. (No es que te este mirando mal)",
+      "certifications": [
+        "Especialista en Aviturismo Comunitario",
+        "Monitoreo Biológico Participativo"
+      ]
+    },
+    {
+      "id": "guide-carmen",
+      "role": "Salvavidas de torrentismo",
+      "specialty": "Saberes Ancestrales",
+      "privateRates": null,
+      "territory": "Pasto",
+      "initials": "CP",
+      "yearsExperience": 3,
+      "name": "Cristian Paz",
+      "specialties": [
+        "Saberes Ancestrales"
+      ],
+      "bio": "Es buena persona, hay que hablarle suave. A veces es raro pero es chevere. No le den hongos.",
+      "languages": [
+        "Español",
+        "Francés"
+      ],
+      "certifications": [
+        "Interpretación del Patrimonio Cultural",
+        "Turismo Rural Sostenible"
+      ],
+      "expeditionSlugs": [
+        "ruta-terrazas-canon-guaitara"
+      ]
+    },
+    {
+      "id": "guide-3346884e",
+      "specialty": "Alta Montaña",
+      "certifications": [
+        "Liderazgo Comunitario en Expediciones"
+      ],
+      "specialties": [
+        "Alta Montaña"
+      ],
+      "privateRates": null,
+      "territory": "Pasto · Nariño",
+      "yearsExperience": 6,
+      "name": "Juandaventuras",
+      "languages": [
+        "Español"
+      ],
+      "initials": "JU",
+      "expeditionSlugs": [],
+      "role": "Líder de Expedición de Montaña",
+      "bio": "Pequeño ser humano con muy buen sentido del humor. Ha viajado mucho al parecer. Quiere ser el mejor influencer de montañas, siguelo en sus redes @juandaventuras nariño y otros."
+    }
+  ],
+  "posts": [],
+  "reviews": [],
+  "mediaLibrary": [
+    {
+      "id": "med-975a4e10",
+      "name": "2a890d13-ccc8-4d1c-995d-eaa78ebf7318.png",
+      "kind": "image",
+      "mimeType": "image/png",
+      "sizeBytes": 1960163,
+      "url": "/uploads/9f076a09-9158-4f82-a2eb-d6619e94de10.png",
+      "uploadedAt": "2026-12-02T00:34:49.201Z"
+    },
+    {
+      "id": "med-99a0ea95",
+      "name": "Mascotas aventureras de Nario Tribu 1.png",
+      "kind": "image",
+      "mimeType": "image/png",
+      "sizeBytes": 2937461,
+      "url": "/uploads/14cc3d5e-793a-4d34-aaa5-085e0341042f.png",
+      "uploadedAt": "2026-12-02T00:32:22.395Z"
+    },
+    {
+      "id": "med-4fc13b8e",
+      "name": "2a890d13-ccc8-4d1c-995d-eaa78ebf7318.png",
+      "kind": "image",
+      "mimeType": "image/png",
+      "sizeBytes": 1960163,
+      "url": "/uploads/c22eabba-d7a1-403b-9671-fd1500489901.png",
+      "uploadedAt": "2026-12-02T00:32:04.366Z"
+    },
+    {
+      "id": "med-91a77599",
+      "name": "APEX DANCE SCENE.mp4",
+      "kind": "video",
+      "mimeType": "video/mp4",
+      "sizeBytes": 1092004,
+      "url": "/uploads/bfea61c4-eff5-4707-a5a6-8bfd252cceb0.mp4",
+      "uploadedAt": "2026-12-02T00:31:17.542Z"
+    },
+    {
+      "id": "med-c7a68ba8",
+      "name": "APEX DANCE SCENE.mp4",
+      "kind": "video",
+      "mimeType": "video/mp4",
+      "sizeBytes": 1092004,
+      "url": "/uploads/c2d0298e-5c11-46ad-8d03-6f62c4f1b057.mp4",
+      "uploadedAt": "2026-12-02T00:30:33.862Z"
+    }
+  ],
+  "siteConfig": {
+    "brandName": "Nariño Tribu",
+    "logoUrl": "tribu-media://img_mxibqzfo_pi3fvn",
+    "backgroundPreset": "custom",
+    "backgroundPattern": "churos-ancestrales",
+    "backgroundPatternOpacity": 1,
+    "customBgColor": "#0e1110",
+    "backgroundMediaUrl": "tribu-media://img_mxic6hs8_llx7tx",
+    "backgroundMediaType": "image",
+    "backgroundOpacity": 0.25,
+    "firstTripDiscountPercent": 10,
+    "about": {
+      "title": "Quiénes Somos",
+      "subtitle": "Ecoturismo Ecuador Ipiales y Pasto, Nariño",
+      "description": "Nuestra Tribu es una comunidad de caminantes que nos unimos por el amor y el respeto a nuestras montañas para vivir el ecoturismo en minga con la tierra. De la mano de anfitriones y guardianes locales, recorremos con responsabilidad reservas naturales, páramos, humedales  en el sur de Colombia, que cada paso proteja el territorio, honre nuestra cultura viva y fortalezca la economía de quienes lo habitan.",
+      "rntNumber": "RNT 299665",
+      "rntStatusLabel": "Registro Nacional de Turismo (RNT) · Configurable en Panel Administrador",
+      "pastExcursions": []
+    },
+    "territory": {
+      "eyebrow": "Iniciativa de Ecoturismo Comunitario · Pasto, Nariño — Colombia",
+      "headline": "Territorio Nariño Tribu",
+      "intro": "Detrás de cada paso en la montaña late una gran minga de trabajo digno. Cuando caminas con nosotros, no apoyas solo a una agencia: impulsas a las familias campesinas que custodian el territorio, a quienes cocinan con sabor de hogar, a los anfitriones de nuestras posadas, transportadores, líderes de expedición, logística, diseñadores y asesores que hacen posible cada ruta. Somos una red viva donde el turismo sostenible se convierte en sustento compartido para todo Nariño.",
+      "manifestoTitle": "Una sola cadena de vida",
+      "manifestoParagraphs": [
+        "En el sur de Colombia convergen los Andes, el piedemonte costero y el nacimiento de la alta cuenca amazónica. Lo que sucede en los páramos y humedales de Nariño define el agua que recorre valles y selvas enteras.",
+        "Nariño Tribu une tres planos que no pueden caminar separados: explorar el paisaje con rigor técnico, generar ingresos justos para las comunidades anfitrionas y proteger los ecosistemas frágiles.",
+        "Cada recorrido es fruto del esfuerzo colectivo de nuestra gente. Somos una cadena humana que genera empleo digno en el sur. Al elegirnos haces que el turismo sostenible florezca en cada hogar de nuestra comunidad."
+      ],
+      "quote": "“El latir de nuestros volcanes nos guía, pero son las manos de nuestra gente las que mantienen viva la montaña.”",
+      "actionLines": [
+        {
+          "index": "01.",
+          "title": "Protección de paramos",
+          "summary": "Conservación y educación ambiental en torno a los páramos, humedales y bosques altoandinos que abastecen de agua al sur de Colombia.",
+          "points": [
+            "Rutas de baja carga con cupos limitados en zonas de amortiguación",
+            "Apoyo directo a reservas naturales privadas",
+            "Ciencia comunitaria y monitoreo participativo de flora y avifauna",
+            "El turismo en estas regiones permite que la economía mejore y detiene el comercio de factores de daño ambiental como el carboneo"
+          ]
+        },
+        {
+          "index": "02.",
+          "title": "Economía campesina, café y artesanía de origen",
+          "summary": "Alternativas económicas sostenibles que vinculan el ecoturismo con talleres fique, paja toquilla. caficultura agroecológica y apicultora.",
+          "points": [
+            "Comercio directo sin intermediarios en la Tienda de la Tribu"
+          ]
+        },
+        {
+          "index": "03.",
+          "title": "Formación de acompañamiento",
+          "summary": "Acompañamiento de  jóvenes de Nariño que lideran recorridos interpretativos, seguridad en montaña y hospitalidad rural.",
+          "points": [
+            "Capacitados en primeros auxilios en áreas remotas y senderismo responsable",
+            "Intercambio de saberes entre montañistas, biólogos y comunidades locales",
+            "Conocimiento compartido por nuestros mayores del territorio en nuestros 16 años de experiencia"
+          ]
+        },
+        {
+          "index": "04.",
+          "title": "Cultura viva, memoria andina y encuentros",
+          "summary": "El caminar como acto principal: un encuentro con el latir, donde nace el amor de la fotografía documental, la música  y el querer saber mas de nuestra región y nuestra diversidad.",
+          "points": [
+            "Crónicas abiertas en nuestro Feed Comunidad",
+            "Respeto por las cosmovisión",
+            "Encuentros libres de residuos y plásticos de un solo uso"
+          ]
+        },
+        {
+          "index": "05.",
+          "title": "Alianzas académicas y salidas educativas",
+          "summary": "Articulación con universidades, semilleros de investigación y colectivos ambientales para jornadas de campo documentadas.",
+          "points": [
+            "Prácticas de biología, geografía y sociología",
+            "Acceso responsable a reservas comunitarias con consentimiento previo",
+            "Divulgación abierta de aprendizajes en campo"
+          ]
+        }
+      ],
+      "donationTypes": [
+        "Donación económica para conservación",
+        "Apoyo a comunidades y líderes de expedición locales",
+        "Donación de equipos o insumos de montaña",
+        "Reforestación a páramos",
+        "Patrocinio la Tribu",
+        "Apoyo a lideres de expedición"
+      ],
+      "primaryCtaLabel": "Explorar pilares",
+      "secondaryCtaLabel": "Formulario de donación",
+      "manifestoEyebrow": "Planteamiento",
+      "actionLinesEyebrow": "Propósito territorial",
+      "actionLinesTitle": "Líneas de acción territorial",
+      "ecosystemsEyebrow": "Geografía viva",
+      "ecosystemsTitle": "De la alta montaña al piedemonte",
+      "ecosystems": [
+        {
+          "title": "Páramos Sagrados del Sur",
+          "locations": "La Cocha · Patascoy · Volcán Galeras · Azufral",
+          "description": "Bosques altoandinos, lagunas glaciares y corredores de frailejones sobre los 2.700 a 4.070 metros donde se regula el ciclo hídrico regional."
+        },
+        {
+          "title": "Bosque de niebla y cañones andinos",
+          "locations": "Piedemonte Costero · Cañón del Guáitara · Sandoná · Consacá",
+          "description": "Vertientes templadas y húmedas con altísima diversidad de aves endémicas, caficultura familiar bajo sombra y oficios artesanales ancestrales."
+        }
+      ],
+      "principlesEyebrow": "Criterios de operación",
+      "principlesTitle": "Cómo cuidamos cada ruta",
+      "principles": [
+        {
+          "title": "Cuidado real",
+          "body": "Cada expedición contamos con cupos limitados según el territorio para proteger el suelo  y garantizar una escucha real del entorno."
+        },
+        {
+          "title": "Retribución territorial directa",
+          "body": "La alimentación, el transporte rural, las entradas a reservas privadas y el acompañamiento se contratan directamente con habitantes de cada zona visitada."
+        },
+        {
+          "title": "Transparencia comunitaria",
+          "body": "Operamos como plataforma de ecoturismo comunitario en construcción abierta; cada acuerdo con organizaciones se formaliza con alcance y resultados claros."
+        },
+        {
+          "title": "Cero residuos en montaña",
+          "body": "Todo residuo generado durante la caminata regresa a la ciudad. Fomentamos el cuidado total de la montaña dejando siempre limpio nuestros espacio y sin extraer material de el."
+        }
+      ],
+      "donationEyebrow": "Donaciones",
+      "donationTitle": "Tu aporte es fundamental para nuestro equipo",
+      "donationIntro": "Tu aporte impulsa directamente procesos de conservación, reservas comunitarias, reforestación, formación de líderes de expedición y proyectos sociales en Nariño.",
+      "donationFormTitle": "Formulario de donación",
+      "donationPaymentLabel": "Información de pago",
+      "donationPaymentText": "Nequi, Daviplata o Llave al 3162270717",
+      "donationPaymentCopyValue": "3162270717"
+    },
+    "electronicBilling": {
+      "legalName": "NARIÑO TRIBU",
+      "commercialName": "Nariño Tribu",
+      "nit": "1085271483",
+      "dv": "6",
+      "documentType": "C.C.",
+      "taxpayerType": "Operador Turístico Comunitario",
+      "taxRegime": "Régimen Ordinario",
+      "taxResponsibilities": "05 - Impto. renta y compl. régimen ordinario",
+      "ciiuCode": "4799",
+      "ciiuDescription": "Comercio al por menor y operación ecoturística comunitaria",
+      "address": "Cr28a Calle 17 - 22 Oficina 101",
+      "city": "Pasto",
+      "department": "Nariño",
+      "country": "Colombia",
+      "phone": "3178510777",
+      "email": "santiago11franco11@gmail.com",
+      "invoicePrefix": "FACT",
+      "dianResolutionNumber": "",
+      "dianResolutionDate": "",
+      "dianResolutionValidMonths": 24,
+      "dianRangeFrom": "1",
+      "dianRangeTo": "5000",
+      "technicalKey": "",
+      "softwareProvider": "Nariño Tribu · Módulo Facturación Electrónica",
+      "defaultPaymentMeans": "Transferencia bancaria / Nequi / Daviplata / Llave"
+    },
+    "googleSheets": {
+      "spreadsheetId": null,
+      "spreadsheetUrl": null,
+      "spreadsheetTitle": null,
+      "lastSyncedAt": null
+    },
+    "guideSpecialties": [
+      "Alta Montaña",
+      "Aviturismo",
+      "Saberes Ancestrales",
+      "Botánica de Páramo"
+    ],
+    "adminWhatsapp": "+573162270717",
+    "audioTracks": [],
+    "archivedEventDatabaseIds": []
+  },
+  "adminAuth": {
+    "passwordSalt": "e2esalt123",
+    "passwordHash": "9e550f427bb7ac50b30353b9d05397a1650dc16df545bcd2ca761a53ee0400a5",
+    "configuredAt": "2026-12-03T02:58:50.104Z"
+  },
+  "adminAccounts": [
+    {
+      "email": "santiago11franco11@gmail.com",
+      "fullName": "Administrador Principal",
+      "role": "principal",
+      "active": true,
+      "linkedGuideId": null,
+      "hasPassword": false,
+      "addedAt": "2026-12-09T00:34:28.938Z"
+    },
+    {
+      "email": "qa-territorio@narinotribu.local",
+      "fullName": "QA Territorio",
+      "role": "sub_principal",
+      "active": true,
+      "linkedGuideId": null,
+      "hasPassword": true,
+      "addedAt": "2026-12-11T22:36:06.898Z",
+      "passwordHash": "7089770c5ab9af6d44c51fa2373170bb45004d834335921201717401e025516e",
+      "passwordSalt": "f405ea5062c964978ac080973bd68101"
+    },
+    {
+      "email": "verify.admin@tribu.test",
+      "fullName": "Verificador Temporal",
+      "role": "sub_principal",
+      "active": true,
+      "linkedGuideId": null,
+      "hasPassword": true,
+      "addedAt": "2026-12-11T22:20:11.442Z",
+      "passwordHash": "a0316920eab3be6a27bd0eccc85412c11767072e6f5e11ee3b2daa2e4f82a522",
+      "passwordSalt": "464f1b1c357938ddfd072d9f28643e2a"
+    },
+    {
+      "email": "guia.verify@tribu.test",
+      "fullName": "Líder Verificador",
+      "role": "guia",
+      "active": true,
+      "linkedGuideId": "guide-mateo",
+      "hasPassword": true,
+      "addedAt": "2026-12-15T04:44:11.252Z",
+      "updatedAt": "2026-12-15T04:44:11.252Z",
+      "passwordHash": "9c1921b345e0fdc52e5081a68e53e67d0a969fea7cf1cc5007fc225863fda209",
+      "passwordSalt": "75e7369b56de13866104da378e7bb7ee"
+    }
+  ],
+  "adminEmails": [
+    "santiago11franco11@gmail.com",
+    "qa-territorio@narinotribu.local",
+    "verify.admin@tribu.test",
+    "guia.verify@tribu.test"
+  ],
+  "securityNotifications": [],
+  "staffAccessRequests": [],
+  "staffInvitations": [],
+  "blockedDocuments": [],
+  "reservations": [
+    {
+      "paymentReceiptKind": "image",
+      "meetingPoint": "Plaza de Nariño, Pasto · 09:00PM",
+      "minorCount": 0,
+      "bookedByEmail": "santiago11franco11@gmail.com",
+      "departureId": "dep-new-1",
+      "checkedIn": false,
+      "fullName": "Santiago Franco",
+      "paymentEntries": [
+        {
+          "invoiceNumber": "FACT-NT-2026-5E5104",
+          "id": "pay-5b4fc982",
+          "note": "Pago completo verificado desde administración",
+          "sentAt": "2026-12-18T06:59:14.005Z",
+          "recordedByEmail": "santiago11franco11@gmail.com",
+          "amountCOP": 288900,
+          "recordedAt": "2026-12-18T06:59:41.831Z",
+          "kind": "pago_completo"
+        }
+      ],
+      "balanceDueCOP": 0,
+      "documentId": "1053845263",
+      "minorDiscountAmountCOP": 0,
+      "paymentReceiptUploadedAt": "2026-12-18T06:59:14.005Z",
+      "emergencyPhone": "3115579191",
+      "firstTripDiscountPercent": 10,
+      "paymentReceiptUrl": "/uploads/c2ae2f4b-7197-49e2-bc06-a9bcb62a0242.jpg",
+      "discountPercent": 0,
+      "travelers": [
+        {
+          "departureCity": "Pasto, Nariño",
+          "documentIssuePlace": "Manizales",
+          "eps": "Sanitas",
+          "medicalConditions": "Ninguna",
+          "age": 31,
+          "documentId": "1053845263",
+          "isMinor": false,
+          "email": "santiago11franco11@gmail.com",
+          "documentType": "C.C.",
+          "nationality": "Colombiana",
+          "phone": "3154235336",
+          "consentAccepted": true,
+          "mealPreference": "",
+          "emergencyContactName": "Sebastian Igua",
+          "consentSignatureDataUrl": "data:image/png;base64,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",
+          "birthDate": "1995-09-30",
+          "fullName": "Santiago Franco",
+          "consentAcceptedAt": "2026-12-18T06:58:10.997Z",
+          "bloodType": "A-",
+          "emergencyPhone": "3115579191",
+          "gender": "Masculino"
+        }
+      ],
+      "firstTripDiscountAmountCOP": 32100,
+      "dateLabel": "20 Dic 2026",
+      "lastPaymentKind": "pago_completo",
+      "discountAmountCOP": 0,
+      "specialDiscountAmountCOP": 0,
+      "invoiceNumber": "FACT-NT-2026-5E5104",
+      "bookedByName": "Santiago Franco",
+      "emailNotifications": [
+        {
+          "deliveryMode": "preview",
+          "subject": "Tu pago fue verificado · Factura Electrónica FACT-NT-2026-5E5104 · Nevado Cayambe",
+          "sentAt": "2026-12-18T06:59:41.850Z",
+          "previewText": "Factura Electrónica FACT-NT-2026-5E5104: verificamos tu pago completo por $ 288.900. Tu cupo está 100% confirmado.",
+          "id": "rmail-88ad4827",
+          "type": "payment_verified",
+          "toEmails": [
+            "santiago11franco11@gmail.com"
+          ],
+          "toEmail": "santiago11franco11@gmail.com"
+        },
+        {
+          "id": "rmail-dcee0eea",
+          "toEmails": [
+            "santiago11franco11@gmail.com"
+          ],
+          "deliveryMode": "preview",
+          "toEmail": "santiago11franco11@gmail.com",
+          "type": "reservation_received",
+          "subject": "Inscripción confirmada NT-2026-5E5104 · Nevado Cayambe",
+          "sentAt": "2026-12-18T06:59:14.021Z",
+          "previewText": "Inscripción registrada (NT-2026-5E5104) para Nevado Cayambe con toda la información del evento."
+        }
+      ],
+      "spots": 1,
+      "bookingFor": "self",
+      "minorDiscountPercent": 0,
+      "departureDateISO": "2026-12-20",
+      "paymentReceiptCloudUrl": "tribu-receipt://rcpt_mxsn0v5y_xbaln8",
+      "subtotalCOP": 321000,
+      "totalCOP": 288900,
+      "paymentReceiptName": "Gemini_Generated_Image.jpeg",
+      "invoiceIssuedAt": "2026-12-18T06:59:41.831Z",
+      "expeditionTitle": "Nevado Cayambe",
+      "paidAmountCOP": 288900,
+      "id": "res-be3e5ffa",
+      "expeditionId": "exp-bb5d36f6",
+      "paymentStatus": "Verificado",
+      "createdAt": "2026-12-18T06:59:14.005Z",
+      "status": "Pagada",
+      "code": "NT-2026-5E5104",
+      "email": "santiago11franco11@gmail.com",
+      "firebaseUid": "YHBKHXva7pM7S99kyXvoL5R1IaS2",
+      "userId": "user-0c1527b8",
+      "purchaseNumber": 1,
+      "invoiceSequence": 1
+    }
+  ],
+  "orders": [],
+  "inquiries": [],
+  "users": [
+    {
+      "id": "user-demo-1",
+      "fullName": "Laura Camila Urbano",
+      "email": "demo@narinotribu.co",
+      "city": "Pasto",
+      "joinedAt": "2026-11-20T12:00:00.000Z",
+      "role": "member",
+      "passwordHash": "959114fe93f409904f81cde96380f9f107faac75fdeb9a19d08bfaa79a07e531",
+      "passwordSalt": "04cab88571c30f0d3f219f344fde7c05",
+      "documentType": "C.C.",
+      "documentId": "1085999888",
+      "documentIssuePlace": "Pasto, Nariño",
+      "birthDate": "1995-04-12",
+      "age": 31,
+      "gender": "Femenino",
+      "phone": "3105551234",
+      "eps": "EPS Sura",
+      "bloodType": "O+",
+      "medicalConditions": "Ninguna",
+      "emergencyContactName": "Carlos Urbano (Padre)",
+      "emergencyPhone": "3112223344",
+      "nationality": "Colombiana",
+      "profileCompleted": true,
+      "consentAcceptedAt": "2026-12-09T14:07:36.727Z",
+      "consentSignatureDataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAABkCAYAAAD32uk+AAAFAElEQVR42u3dQW6jMBQG4J6iix6h6i736A265UZZ5BS5hu/EoqNKHSmTCWCD7Rj8fZLVTdUmYH7eM5C8vAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC79frx+fX68Xn5+WlrAL2F3/fNEIJANwF4uQvAi63C3Rx5f/34HH5+2hocufoTgDwKv/F3boxCkCNXf1pgpsLv7xhsGbS/9Bh+AhDtL92GnxYY7S9dhp/qD+0vh58Xw0T4qf7Q/qL6A+0vPYWf6g/tL122vqo/tL+o/uCo7a8AFH6qP7oNQOt/Wl/VH10GoOpP9af6o4sJb/2P2PBT/aH9pcvWV/WH9pduqz8BiPaXbsJv1P7SY/srALW+3z7zj14D0Pqf6k/1R5cBqPoTfqPqjx4mv/U/c+BR6zu4+IH2l16rv0H7i/aXXqs/7S8CENWfAOSoB4D1P+H3X5ur/aXX6s/6n9bX9/2i/UX1JwARgHQTfhOVofYXAchhw++fCu9BAA4Nv5/T7bCHSZk8LoD0t8+Hpc/2az0AbwIvPHgvQRiytvpzAaTj1nfmd4ZGXv9U6E2NUKvyFLraX3YefjMV4tDA608Jvv8qwoohHCptj9PcaGB/vU0NAcimCZ4p/B4GW2sXQCKrvlAjmBJCOBSeE6F28CeG3nXhtV0FYN7KZvgdh2hHYg74xL83xH6nR0vrf0uB9mg/LwREKBjCxUJw5f+vVpFGht79eBOAeUJvrLnzS7YdiRM9JGyr6M/0ayUA50IsZlvPXSQpEcI5/lfm1r9GRbom+FSAGYJvfNKZOJT6XysnesgZfi0EYO4KbuJvnUqEcM4QjGnpJ07EocJxEBt8V2uAzwu+5AlfszKLPeAjJnjIFX7PDsCtVV/C3w2lQnhL4KYE39rqd0sAxa7vNRd0ew3AhOAb79YAQ64ALFGZbT3gHx3QN09xzG2zIeI1Vb8IsnRPX6FwDanrhxsqx5BhriVvi5n3c40NqJQLG7sIvT0E4Irge3+w47e2TimVWchUKUS91gfv73ZbjFu+yLz2bTA1WralFjX3FeSJ/XPaUvUV2sbXudtVUtrclz1qLQC3Bt/CTj/lCr6Ug6tUtZNYmUZXcbVuhK61XpWhog8FwvYUeUtLzgr4muFiyjGCr8UAjPwy7sXgW1sF5jgLz63/FFjcz7q9arXBudrMCiEYMqwdN3HzdsYQ3M/63h4CMOF2luQDeaINSb1ylqsyC4WuHL9vbXkT2uBNIdjKExSlL7hsDMHiJ4AVt64cK/RaCcCSFUyGM3CJ9qfIZL87idyO9wL7Jml/JDy5EJ40/6s8QhY7Hyq/97eY8XJkzwjAyHW+cetBvDEES7c/YQdzY6m6HGZGs49rPXF7Nv3sbpdqBmDt4Etsv2q0P7v7mKbIKr2ZNS7YGoBZPw6r5BrfXs7CB3guOWcICj6amtxFPhA15+0sNBOCw8qncXxAKcevAhMPEsF3jDCcWwMUeuy2Cvz+DcavzJWB4AN2UQXeBuHUmX5MeBJB8AG7qgK3DsEHdBWCY46bcXnqXDAaGDwnBC9Cr+sAOhfqBoz0cRa6zw3Cy8IaYLehJ4CM3kOXfoNLSBnGx+dZouwrwARXw+2Xsct5KpQqBtlZ+FgLcnw0E7wqwJU78iyohA/7Dl6WN+b5yKEFMHcmaS7EAFqpAM9CDOhyTQEAAAAAAAAAAAAAAAAAAAAAAAAAduYP7TFb7ZdeOKEAAAAASUVORK5CYII=",
+      "consentVersions": [
+        {
+          "id": "consent-v1-demo",
+          "version": 1,
+          "signedAt": "2026-12-09T14:07:36.727Z",
+          "source": "account_profile",
+          "fullName": "Laura Camila Urbano",
+          "documentType": "C.C.",
+          "documentId": "1085999888",
+          "documentIssuePlace": "Pasto, Nariño",
+          "birthDate": "1995-04-12",
+          "age": 31,
+          "gender": "Femenino",
+          "city": "Pasto",
+          "email": "demo@narinotribu.co",
+          "phone": "3105551234",
+          "eps": "EPS Sura",
+          "bloodType": "O+",
+          "medicalConditions": "Ninguna",
+          "emergencyContactName": "Carlos Urbano (Padre)",
+          "emergencyPhone": "3112223344",
+          "nationality": "Colombiana",
+          "signatureDataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAABkCAYAAAD32uk+AAAFAElEQVR42u3dQW6jMBQG4J6iix6h6i736A265UZZ5BS5hu/EoqNKHSmTCWCD7Rj8fZLVTdUmYH7eM5C8vAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC79frx+fX68Xn5+WlrAL2F3/fNEIJANwF4uQvAi63C3Rx5f/34HH5+2hocufoTgDwKv/F3boxCkCNXf1pgpsLv7xhsGbS/9Bh+AhDtL92GnxYY7S9dhp/qD+0vh58Xw0T4qf7Q/qL6A+0vPYWf6g/tL122vqo/tL+o/uCo7a8AFH6qP7oNQOt/Wl/VH10GoOpP9af6o4sJb/2P2PBT/aH9pcvWV/WH9pduqz8BiPaXbsJv1P7SY/srALW+3z7zj14D0Pqf6k/1R5cBqPoTfqPqjx4mv/U/c+BR6zu4+IH2l16rv0H7i/aXXqs/7S8CENWfAOSoB4D1P+H3X5ur/aXX6s/6n9bX9/2i/UX1JwARgHQTfhOVofYXAchhw++fCu9BAA4Nv5/T7bCHSZk8LoD0t8+Hpc/2az0AbwIvPHgvQRiytvpzAaTj1nfmd4ZGXv9U6E2NUKvyFLraX3YefjMV4tDA608Jvv8qwoohHCptj9PcaGB/vU0NAcimCZ4p/B4GW2sXQCKrvlAjmBJCOBSeE6F28CeG3nXhtV0FYN7KZvgdh2hHYg74xL83xH6nR0vrf0uB9mg/LwREKBjCxUJw5f+vVpFGht79eBOAeUJvrLnzS7YdiRM9JGyr6M/0ayUA50IsZlvPXSQpEcI5/lfm1r9GRbom+FSAGYJvfNKZOJT6XysnesgZfi0EYO4KbuJvnUqEcM4QjGnpJ07EocJxEBt8V2uAzwu+5AlfszKLPeAjJnjIFX7PDsCtVV/C3w2lQnhL4KYE39rqd0sAxa7vNRd0ew3AhOAb79YAQ64ALFGZbT3gHx3QN09xzG2zIeI1Vb8IsnRPX6FwDanrhxsqx5BhriVvi5n3c40NqJQLG7sIvT0E4Irge3+w47e2TimVWchUKUS91gfv73ZbjFu+yLz2bTA1WralFjX3FeSJ/XPaUvUV2sbXudtVUtrclz1qLQC3Bt/CTj/lCr6Ug6tUtZNYmUZXcbVuhK61XpWhog8FwvYUeUtLzgr4muFiyjGCr8UAjPwy7sXgW1sF5jgLz63/FFjcz7q9arXBudrMCiEYMqwdN3HzdsYQ3M/63h4CMOF2luQDeaINSb1ylqsyC4WuHL9vbXkT2uBNIdjKExSlL7hsDMHiJ4AVt64cK/RaCcCSFUyGM3CJ9qfIZL87idyO9wL7Jml/JDy5EJ40/6s8QhY7Hyq/97eY8XJkzwjAyHW+cetBvDEES7c/YQdzY6m6HGZGs49rPXF7Nv3sbpdqBmDt4Etsv2q0P7v7mKbIKr2ZNS7YGoBZPw6r5BrfXs7CB3guOWcICj6amtxFPhA15+0sNBOCw8qncXxAKcevAhMPEsF3jDCcWwMUeuy2Cvz+DcavzJWB4AN2UQXeBuHUmX5MeBJB8AG7qgK3DsEHdBWCY46bcXnqXDAaGDwnBC9Cr+sAOhfqBoz0cRa6zw3Cy8IaYLehJ4CM3kOXfoNLSBnGx+dZouwrwARXw+2Xsct5KpQqBtlZ+FgLcnw0E7wqwJU78iyohA/7Dl6WN+b5yKEFMHcmaS7EAFqpAM9CDOhyTQEAAAAAAAAAAAAAAAAAAAAAAAAAduYP7TFb7ZdeOKEAAAAASUVORK5CYII="
+        }
+      ]
+    },
+    {
+      "id": "user-0c1527b8",
+      "googleUid": "YHBKHXva7pM7S99kyXvoL5R1IaS2",
+      "fullName": "Santiago Franco",
+      "email": "santiago11franco11@gmail.com",
+      "city": "Pasto, Nariño",
+      "joinedAt": "2026-12-01T23:59:58.262Z",
+      "role": "admin",
+      "passwordHash": "e2esalt123:9e550f427bb7ac50b30353b9d05397a1650dc16df545bcd2ca761a53ee0400a5cb6df485cc19f6d1cf6982cb45e049f6a2076a3ee51bfd26e53601826dafe19f",
+      "passwordSalt": "d63fcc5d2fd8395205c0c31714451080",
+      "firebaseUid": "YHBKHXva7pM7S99kyXvoL5R1IaS2",
+      "documentType": "C.C.",
+      "documentId": "1053845263",
+      "documentIssuePlace": "Manizales",
+      "birthDate": "1995-09-30",
+      "age": 31,
+      "gender": "Masculino",
+      "phone": "3154235336",
+      "eps": "Sanitas",
+      "bloodType": "A-",
+      "medicalConditions": "Ninguna",
+      "emergencyContactName": "Sebastian Igua",
+      "emergencyPhone": "3115579191",
+      "nationality": "Colombiana",
+      "profileCompleted": true,
+      "consentAcceptedAt": "2026-12-18T06:58:10.997Z",
+      "consentSignatureDataUrl": "data:image/png;base64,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",
+      "consentVersions": [
+        {
+          "documentType": "C.C.",
+          "gender": "Masculino",
+          "nationality": "Colombiana",
+          "version": 1,
+          "emergencyPhone": "3115579191",
+          "signedAt": "2026-12-18T06:58:10.997Z",
+          "medicalConditions": "Ninguna",
+          "fullName": "Santiago Franco",
+          "documentIssuePlace": "Manizales",
+          "eps": "Sanitas",
+          "bloodType": "A-",
+          "id": "cv-v1-274ea079",
+          "birthDate": "1995-09-30",
+          "email": "santiago11franco11@gmail.com",
+          "phone": "3154235336",
+          "city": "Pasto, Nariño",
+          "documentId": "1053845263",
+          "emergencyContactName": "Sebastian Igua",
+          "source": "account_profile",
+          "age": 31,
+          "signatureDataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAjAAAACqCAYAAACzk3VjAAAQAElEQVR4AeydTYskR3rH4yls7IMxY+huey/WCBZ86IadPRj7ppmTvaBu4U8wo7MPlu6GrvoAZtefQKOzwbDdC97btE72wSBhegzGB0l4wUu38M7BsD4sGX6eqIysqPd8ich4yX9RUfkWL8/zi6yMf0VEZs0UXiAQiwCFKfjs4kpLOL24fOO7BMkzVN6+bZ1SflIvpxdXvzo5v/xkSn7DVxCYMoE1AROoPZkyX/h+iIA+dHD4MVL0xfBcdufAeT/ffQR7YxCQ+iClnsyIfnxy8SHqJkYlTK5MOBybwJqACdyexPYV5U+AQOjGSyu9sBhDl2XLwbIjAU3POqZAdBAAgQwJrAmYDO2HySCwRoA0vbQ7KlXd2fUgSzSUQbAOzZSU+sHQPHJIDxtBYOoEBgkYvlBMnR/8T4wAEX1rTfru/mfeBYybJ5H6yJaFZToEyDkH0rEKloAACPgmMEjAYMjJd3Ugv6EEeIjng6F5HEvPZRhhRIomPNfiGKV4x7XW78UrfXfJtHs39oIACAwgMEjAdC8XX+PuzJCiCwFaiYpFl3SIWw6BFHtg8GOvnPMLnqRDYGQBg69xOlWftyW7rB9rUi1paoapxipzl7/YBwIgAAJTJjCygJkyavgemsBMzZohnSrkBF5S3yi8kiWQ4hBSsrBgGAhkTGCWse0RTUfRqRNwJ9v6thUNpG+ifvMjTOL1CxS5gUCiBLwIGErUOZg1OQLX4rFW9JUsQwVSRKHynla+wDit+oa3eRAI/L30CMGLgNEeDUJWIDCUAGn9ZGgeh9JrpfWh4zjWlgAwtiWFeCAwHoF8vpdeBMx4YFESCBwnoEkHnaNC6IE5XgmIAQJpEoBVBRGAgCmoMuHKSAQwiXck0NMuhqbtPrwHgaMEIGCOIkKE1gRwxW2NChEnSqCD27pDXEQFgSkSgICZYq2H8hlX3FBkW+cLDakU7hJrfbogIghkTQACJuvqg/EgsE7giIZcj1zqFqmnCi8QAIHiCUDAFF/FcLAoAuhiKao6t5xB/W4hyWMHKi5GPUHAxKA+1TLh93AC6GIZzjDlHFC/KdfOAdtQcQfgBDsEARMMLTIGARCIQYBWf+gZo3iUCQKTIkARvZ2SgImIGUWDAAiAwHECMRuD49YhBghsE4jZ9zRQwODrtl2d2HOIwBhnDGnCJM5DlTCBY7n+S3jMxmACpwVc7E0gzYQDBQy+bmlWa7pWjXLGkHqn8AIBEACBngSoZzokG5fAQAEzrrEoDQTaENBKQ8C0AVVwHFJ0XbB7k3NtbIf12AWivF4EIGB6YUMiEACBJAloFfR/sBReIBCIAAXKt+RsIWBKrl34BgITI6BJmX8iJ693Iim8QCA4AfT6dEcMAdOdGVKAAAgkSoDQA5NozcAsEPBPAALGP1PkCAJeCSCz9gQ0acx/ao8LMUEgawIQMFlXH4wHARBIicDZxZWWcHJ++UlKdsEWECiRAARMibXq1SdkBgIg0IbA6fnlZzYeKfq+XccSBEAgDAEImC5cqUtkxI1HgMxEznjlo+RYBCjiQwyJ6JX1m0j9tV3HEgRAIAyB5AVMGLd75qp7pkOyUQmQVhAwKuSLQmY+NO9mDsyYT+M9vbh8s2n4rn2bcbANAl4JJP3V9OqpyQwCxmBI+WNiZ+RWVXT3X5PGs0C2OPrcoX1m5jUvrfRXXjNsmRnVt21z+XcSJJnsOzu/ei3rCCAwCgG9VkrxGxAwyVfxxM7IrfqYuv9bQLCjJYGZmj1vGXVQNLenh0XLF4/3ty+aDEm9bNaxAgIg4JXAzGtuyAwEQAAEIhJgAUFN8Xoc8eAKpUpVd1I+LxsR4wocOTaZAEeZwOp05A28PROAgPEMFNmBwIoALl4rFuOs8fDhe6p+mJ19Km/oknnI6ANbxnf3PzMCxi5lPwX9XyaSIqKG+Ba0cz+OnehBblc7/WJBwPTjhlQg0IIALl4tIHmNQoq+YBEjc6AUKXVkMjfHUMNfVM9/4ZwWHJo3CxsjZuR4uF6Y+OdYfAsa5AdXcrHzoBM4uEYAAmYNBzZAAAT6Eji7uPrq7OLyv08vrr48O7/6mrfnNpxcfPhcQt+8u6Rj4dAIicNlDm/SDuXv2qE0PeviA+KCAAgcJwABc5wRYoBAdwITS/GH51d/yy7/QCn6I1LqGXd/PFVKXdswU7M3EljQmCfVyi3Gp7XQWa5fvum2vDIiyabhcpZvrV5yOT9ebigl6zaOuxSB5W5vr6/nb447D6pz8m8mClf1/Bd7bG0YidRHdj+WIAACfghAwPjhiFxAYNIEfvv3f+fvuD/jvxjCO6WVGcJRB17Ewy5UCx0y6/ScOi2VEUk2jbIvUiKcnqnV65mN4y5FYLnb2+vq2VYcolciwETMqPrFvSwf1KvKFSx2Hx9vhpHsPixBAAT8EICA8cMxtVwmbQ9FfBrrVMH/4p//4deP9zd//HB/8wcPb2/e5yXZwD0TLyQwm4UNtmHn7ezeInZEyHAvzmtZrx0Q3+rV1YL9bPaf8DDa6gjWQAAEhhKAgBlKEOnTIWB/+ZNqnsaq8IpOQHomJLCgmdvweH/7gtcbkTN03XFyIXnZbRYQd7LtI3CeC+5lWp1bzjNetFZ/xse33uK33cliR4bU7CaW2ROg7D3I3YHOAqZVleVOBfZnScDefcLGP+PQ740TvB+3RFOZ3jhPdcoiaP7IPUzsKgsZbYaGeN28idRf2l6ZrZ6WWlgTD5GZyPgohIAuxI983egsYFBl+VZ26Zbzr+3h3fU4wcs4TWrRYJzxXKdLIWOetvuVyd/94F6ZmZq9ETEjc2V4OefDv+Fg3lvixuzFBwisCGCtPYHOAqZ91pnGpEzthtnrBHDb6jqPVlstTv4WUVoVFThS0xu3nNQbqrRlT59Wn3MBjXjmdfOmZY/LtSL1fbMDHyDgmQB5zi+37CBgNmvM86+1zeyxHY6AO99gRoT/oOmMusXJ3yJK52IDJNBKN4IiRK9H3bPSWC69MhyoUpX8hcCCD2wNM/E+RZoSPy/FSoRcCGTydTyKs68Qg4A5ihYRQhDoe8K2tYUbsNVky7aJEK9IAjyk0zyrJYSDD29vXtl8RUSzkDGTlR/ricpa65/b49wbI7d5N5tYKZBA6Itbgcj6CjEImAJPhhxc6nvCHvONhcva5Mpj8aMdx0VuJ3pfO0VI2Lz4nGie1WL3eVheSx6c99Hz7fHt7Y9Y1FCl9aciaiQdQsEEQl3cIiJL9XIFARPxpJh60SG/FLScf5Au4gIvcqnBbiMu+tjsDh/xefZF2zy+e3v7k7ZxEQ8EQOA4AQiY44wQIxCBEG2426B0n/vQ3VHqnmR6KSJDIhazoc4F7lmZT69Cj3tMx6MgRm8C49MNca3u7b6TEALGgYHV/AlwN30z9yX03Aeh1feLPf4lSKyNFPpC6mOuVs0cE63VT1WYV+vhozDFp5/rmFWePg3fFoKuJQoBY0kksIQJwwmYbvrVM0CuQ/3yHmopLkFDCe5Or0m/1xwhvf2cluZgv5XmfGIFSopaDx/1Kw2pQAAEDhFIVsDQIatxDAQOEKio+tgeJkXm17LdxrJsAlzfQUUF2dugtVIYPir7XArpHYXMfEJ5OwImLa/5+pCWQbAmWQKbFwO5A0Urbe4OoYDzH5IFAsOWBAI8zJCIvl1mjk8Q6E9A90+KlA6BZAWMYyNWQeAggV0XAxYw8jAxk45FjNdeGC7vT0zG/DGj33rCC7xTJHBkCIl62Mznlbklm5dGIPfIAklKJACfohAoW8D0uUJFqQYU6ptAyF4YPq3+w9r7G5r9q13HMi8CLEQ7G0zcoyeJeBl0qErKyCVQLoYGsXPa3gdB2iHTsgVMnytUB3iImjYB/pXc9MIoj8MJMvdBV+pHlVJ/+j//9o+/8EUBl0JfJGPmE6UWYzqspn2Znbb3UU88LrxsAcMO4j1dAtILY70nUh/ZdR/Lx3+/+fl39zdee198Xwqn15T6qNn9eTR3IEkU53Zt2VwF37W4ynkaazhrp1HPfryEgPHD0W8u+A5748m9MGauAtVd/94yziCj0ZrSVFl47HUTF93nClVUvZZ9UQNFLT1Q4fmftZ2rpXOCQOgzzBYCJsVKy/87nAxVFjDNMNLaL+hkLEzNEFxN29SI27vXJn6QOLlcJyZ2SnWuls4JgpxNWWYKAZNltcFoh8DBVbehITwT5iCr5cGCrqZH7kJa+tv+k8WwuQOpfQrENAQKOqWMP/hIhgAETDJVkY4hlI4pXizhhmeyw0heACITQ4DqYUh7Ppmd+AABEIhGAAJmKPoC05f2g4kbnuaWVwwjFXjCjuwSacLD7EZmPrniaHIe93I4AQGDmupVc4knEqEgIQUzK1WZHhixxZ2IKdsIINCVwNr/LXVNjPijE8iyhSntV+SeWh+6OwEBg5oaWomppT+7uNIsFN5IkPXT88vPYtrozoNRWr30b0uWl0j/GFLL0fNdSNY98vAnjmQzwzI4AbQwwRFHKyABARPNdxQ8kMCui/DpxdWXm9kS0SsWMvPN/WNu6/q/kRSpp8r7C5dI70j7Zug+n8XzJN7GJLeMZme3FZwx3XiFiY1ccycAAZN7DUa0370In1x8+Pz04vINi5pnjUlafd6sK3UdU8SwgFlYW8RWu45lWQQwvFNWfcIbEDhEAALmEJ2MjrFwiGbtyfnlJzJcRPVdGmJIpfWnD29vXlWqeiHbdbgWkVOvj7pwh5HYTq9/7jiqIyjsIAGu22bC9kzPXh2M3PcgqW+UhxeyAAGlSOF1nMA+SrPjSREjBwJub8jY9s6IfmzL5J6Ou4f7G/ru7e1PZJ8IB9mW/bJNLHK4J0ZzmMv2mEHXw0hiw5jloqzjBOh4lO4xHKEh52H3DNZTyHksgpyX8/Uj2AKBvgRiXrn72jx+un2UIGDGr4uiSlwTIjxk9Hh/6/a4NL7W+xfNjnpIqftwTv+mTivdlN+9XMfyIlbTcmLfBWqIlVzfHwxJvyutDyG0K1/sAwEQ6E4AAqY7s1WK/m3pKo/815rhGBkyOuSO/HLlRqW5pZnjXsvQ05oI4p2H336aOsJTeQ9jzuoo7bSWuLdPDmycc7ILIXcClLsDsN8HAQiYIRQHt6V5fws3hEfTu3EIqfTEsJAhjuPGlwm+utf8mA4I5dczGjMmX9z78BeRPNz2XByy3B06XOWZekeZ2h3PbAiYXexHO4+y/xauel/ub+a7UO7bxyJG4i90PS9F4hH/Yt4QRbL7cOiJUMrCMNJhtDkfdetWa/1ezr7A9qkQ6HkxmwqeHX5OVMDsIOHuanMekZtgeusbD6dze1NawxARIz0ySqvN262DTfJlwdTYysNXz1sbi4hZEXDrVpN2z6+s/ICxIAAC+wlAwOxnc/hIG5FzOId+RxMRTvJwOuuACBG73mcpc2c4D/GsERecjwwrzXnp9S3DSDZDrbT3SZ42byzTIeDWeTpWwZIVAfnqr7awljiBhMyDqlBFOAAAEABJREFUgEmoMlqZEks4OcatDfOs9544sbqvsoiZc6o1ESPzYtzhAD4++M0Iv5JMiIesfOct+foMYp88Z0eYn51fvZbgM/9S89IQpxlVLX8jM7IWpqZDAAImnbrI0hLpPfFpuIiYynn4nYgMHg54Iw24r3K0Xg0pcP7NPB5f+Q/NR0SLCDf2efmfUsvn7FwrUi8lnF5c/WpoGaWn53pdDg9qVfZD50hN7QV/gxLI64SCgAl6MpSXOTeqc/bqmoO8F/LhO0iXPwsZ+Sa5+V/76n2Qh+zpevIwJdILI70srmgRu/ZxJaWenFx8uGyg90UqeD/7v9c7rte1YUFNumwBo/eiwAEQ6EEgrxMKAqZHFSPJkkClKveZLsudHj9ZxMw5uwWH5Zt7IE499T5o56F23MMzuhg4YQEigkUCi0ItTzMmFlNLR5efbONdxb1REpgFyXJ5RCm2+Q0Lup/b7byX1Mn8nZfYuqeFND1lnnObIfm+hdpmHGVJUUpFoSCQKgEImFRrJl27mt4X6SkJbSY33HMOxI1WPW9FPZFGf2i5Yruue2E4L+sTr/p/i1iRIHZL4AZWiwAhFiwS3BLFJhEqEuQOLbFTgsSRpRyXdRNI/YXkxWFutrP94NodaHvT00LqqXJezDGoyHaKGmF1OKcRjEQRIDAaAQiY0VDnX1CchpIMuMf7mx9qrV/LBnHDL0JA1ocE7fTC+PZNBIsEsVPEigSxW4JrM9twJ4Eb2hcSHu9vX4hQkeDGq9eVHLcc7D5eyh1bwW495/yTfzPDhTVSK/WRXd/H0R7HEgRAIF8CEDD51l0My5ueCu4VmY9jADdHdUGPb28/5lXTUIkQOOXhpBMeiuF9vd7SuGkvvTBkyhdbJGyKFnOw/pDyJFT10JAIEglii4Q62sGFcGD+tEvInDIT32LsoDEJHuTaeCZmCWdZIoAACJRJAAKmzHr17tWJCIU61x0NZ30k/IIb7rmqb93mhuqJ9GwMabC5kVtYq10f7b5dS4l3dn75ay5Xej04XHK4MsNCYg9xD5Gbjsu4q7T+lG0nESsSRKxIcON1XbdChtM1PpBST5RS0+qRYadrlmaYkf03b+FsVvABAiBQJAEImCKr1b9T3DA3E1115Cebyq3bGyJKGux5H6/rhs8knenZZ2blyAezeKOIfvdQNM09OxX3sljRInc+HYo/5BiXUc8T0pvzPeTOra+H5J1FWt1YaXpe6q1FvcQCBEAgdQL8I6SPieMImJ7GbTiEzYgEuEH+wBbvNvp239hL6X3gMt1G6lqGbrhXZM77u73rHh1F6qn0rhxKLGXY4yyifsnhtQTet9CbouX+Z5uCgqOFe0uPA4sZ+batuLBPzEQf8yucVWFzFr+kTs7Or9aEWhX4DrmwXiF3ECiJgFySjviz+hFyJOL64XEETE/j1k1Nb6tFtaRndE+LaDUssuiZhfdk3FjPK+7lsBnXNkpvjAzpzO3+Y8uKKjM5WOJxHs08H9l2gzSWfNz0RPEp/RWLqO9x+FiC2CICIgVxJ7ZwIM2CytovvUYiZOKFj6ROvAfxy9QJCzXrqyx5v6knWY8R5Fwxwuriah6jfJQJAusEYm7x1TJQ8eMImEDGx842XLXE9my9fLkYr+/pukVdE7SOL4Jhs7GuEy+FDP8y50Z7LqHev7WQPHTd2NNKqK3F41/4r2ea/snu1Kr61K6nuhRBxbYtOCTwDvtt0VJ/tieNveXtpseQN0d/83l0zUFE1DSG8UYnjAJBQCkIGJwFRwm4v2arXl3zYRsvcUAaaxEyvL7gsHovf5lLr8pS0FxcaRYjX8uv42W4+lK2SZFMfjXpWOz856nczSPiRwKn4eGll8qZ9yKix0RO/IOZzLkxv9Nav9bLRv4bpfQvTZCHv0mQbV5yLb1jd75q4pl9+k7x0u6XY5uh73GTjvPezM9uHzouxyRexT1wEkz9v715pZUyE3lJ09rzYNTIL7Zt0RTJ5yCfT18221mskFcrkRkIhCAAAROCamF58sW4+TWbesMtDTYHufqaOSk7q4IbFOKelmVQzxRvK6WeqdXr+6TUE7N/eUzZFzeQ7yqtk+99sfbKUhp3GeaS5cPbm/cf7m+/Z4KsS5BtXj7e3/zBw/3NDx/vb1+YeGZfvV7vl2ObwcTtcdykq8vYzFO2Dx2XYxJHzkcJ4qcE0uqJktdGvcmuMYPYxCxJhJaUy+fTMxHMsp5H4DM9D0Nh5YQJTFLA8MVkwlXe3XXixr5OtfpVWe9IdcGNx1waOF6SBLZTbF+wGLvjS/O75VKb3gWtlNlWWv8fx5P3/5qGh3sHZCnHKxYtks8jN/Ih7yiSwhEGECD1uU190tz6b/eMvxShZUtlcfXndh1LjwTIY17IajiBEetjkgKGG6ThlTSRHKI0AgG+ACw+5FZjI2pEhDxyL4MEaWAeWZQ88rYm9S91tf5eRdXHckzCIx+HaKnJJL6oeg1xhnWKrzdmWEs5Q5BhS5xY7gx4Yh6n7e6I9TFAwARoZdKulklaN9OzV9bx0RqHEb8A1jdZcq/MQpYSSNG1LH0E5DFtAlQPT/L5Nept9dOmDu+nQGDW38lIrUx/g5FyIAEZ1x+YxQjJubnoWYrxT4aNOD2ths14C+9cCJg6rI11J5/Xu0ZfnJ1fubfofzG6ASgQBAom0ErAUMEAyndtmIea9HvDchg79TBhLUNH1uIzPMPDoshyyT0ezeTzGA6Y84fUS1u2DGPadSxBAASGE2glYIY1CcONRA7xCXBjMInub/cXPPsctQGMX+uZWuD0ohkREckNvm7+jS26UtULu44lCCRHIFYvxcByWwmYIbCRNm8CVA+l8HJK3d8LqTX2+XmUScxSOMJ+ArT/kByplP57Wdbh+uT88pN6fdQFm2lu6WYhfOcK41GNQGEg0IYAq+020bzHGVguBIz3GkGGuRNwu/ppxMm8lDu4sew/ctGr7xhbWHNmRM0wjt036rLuERq1TBRWAgH4cIQABMwRQFM+POXeB/nVLHVP3AM1Focj7bKYg9CSgIhQW4ecxH1IIW+Gf68NXUV+qF54b1ECCAwkQP3SQ8D04za5VFWCz9cIWQnc+C1s/jRiL4wtE8vhBLRWP7W5nJ5ffmbXR1o2t+E/3t/mOf9lJFAopmQC1M65nr/eIGDa4Z1krBRuQ40FXuYssIgxE5dpxF6YWP6WXi4RvRrrUf4b5TRC2Atj8pILMgGBkQj0VCYtrYOAaQmq/GiHr4zSoJfPYN1DFjBN40Oee2FovShsbRMYvEfmwmit3eewPB+caYsMiAWvjSZDWXbdy1J7yQWZgEARBCBgfFcj+c4wUH5bdhZ+Zdzy9zhXEW0sYppemOMp2sfwSbuHa+0NzTym/Ill5dzCLENJa/NTPPu3MV9q4Tl7ZAcCIOAQgIBxYHhZ9dkyeTFoTyYt7OTG2zwHhZemEd+TUx67W/i75ki9wb43jdBG41THiL/o6Vp8w0eyQISoLUqGknj9mkWM3hjq4d3D3+6wa+V13hhk6vDaQQ6lEYCAKa1GPfpDTle4x2yzyspt/GZ6NvZE0KxYpWwsD+WQO5wktsr5LUKGw1y2h4Za4JrJu1ppz89+gUwdWj9IXx4BCJix65RaFZhUJFI0pYfYbbPX6nOzk9TTupEym0l9UFLWJGmMDCeJkGHjFhzc9/XQ3hgZmuLelzdNpnj2S4MCKyAQigAETCiy+/LN8IcU/3LN7P+Q9sHfsb9Fw19R1UwE3ZFDGrsyOa9a4A7Ok0XMnIOY0ggZ4t5G7onRHOZdDZA0RPTKptPc+yJiyW5jCQJpEqA0zepg1WynCx0yQNTyCfDF+dsQXiZx7rVo+N1hJPJ8N1IIrinn2QL3aOaziJlzYY2I4XV5m96Ytj1tdc+NGTaSxIp76/w894VMdvgAgXAEUvo29vNylr8L/RxHqvgEcjr3NP+qjk8MFvgmICKGg6iFRsiQmj2fqdkb7lkxE315OT87v3otYsWsX1yZbV7XxD03il9yflSqevHw9qbpieHdA945fTsGuFlgUrg0jAB1SI4hpA6wEBUEiBustr/Oy6RFRbrFImYuAoR7UL5R/GGdJK5vXr9WpF4260qZbd5v3iJepNfF7akzB7L/oPAejFBEeCdQgk8CXaQ7BIxP8sirWALcSC2Kda6TY10uL50yjh5ZBAj3oLzPYkaa1YVqMRG30vpTES/RjW8M8LkyQl1vFCHgfXqAvMomULaAKfzbMKp7oxa270sXzwhp3KxVFHgeDNmCsIxGgEXM3IoZXqd9QZ72G83IAgve0DMFegiXfBIoW8AE+zak0cQEc2/XGTZqYbsMkH1xjeBemFEe6BfXS+HcPyDlyATSuBSN7DSKA4ElgbIFzNLHAJ9oYgJAzSZLWs6LyMZeGFowAVyK8q5cytv82NZDwMSugQzKz+c5MGFhcg9MMw9m2hN5w3JG7pkSQGPcveIgQLszc1JAwDgwprHa/SpDimgabNp7OdMzT7fLti8TMQMSwBk+HC4a4+EMu+SAc1bNuvBC3MME8jja/SqjSZf7JN4OleZO5OVkH3DAuxWBDK603b8WrTwfO1IGpMdGUm55hZyzQyooooDBV21IxY2RlodMRpm0OoYvvspomJB6qvBqSQBX2pagBkcD6cEIkUEcAr1KjShg8FXrVWNIFJUAOX9siXkwUasi/8IpfxfgAQjEJBBRwMR0G2V3IUDR77qhLuYGjVupCr1SQQlPKHP8hkunsmHJbgLpXHp32gcBsxMLdqZFIJ0rvTsPhgI/0C6tOkjAGkrAhiMmZGDiEQ9wGAQcAulceh2jVqtJCxhcDFYVFWONnOGSGOWnWmYzDyZVA0u1K/GLqWDvaaIkRUiYACVs25RNS1rA4GKQzqlZ3nyP4Zckij60ls75AUsICAomgLYozcpNWsCkiWx8q2JdGiut343v7Vgl6v4FOX/yd3Jx+bx/RomkhBkeCAw4n4aWHusCMdRupAeBgQQgYAYCHCN5rEuj+0d1hPkeTVVr0p83GypW7awswNrECSR0CtLEqwLuj0sAAmZc3tmVZud7EA+XnFx8uKO3gYb6lHX6mZrtYJK1SzAeBHoTSEhL9fYBCfMhMMvHVFgagwALmIUtd3djPb1LlnsnkmWDJQiAAAiAwLgEIGDG5Z1dadJYs4gxzz7hJR6fv1GDYLIBBJsgMDqBhHqBEzLFazUk6hcEjNdabp9ZoufDTgeovp2al893DyPtTFb0ThYuRtQV7SScA4EsCCTUC5yQKV6rbo9fXsvokRkETA9oPpIkej7sdK1ynj7LIuZ6Z6SJ7SRN5r+QSBHmwEys7uEuCPQiQNQrGRLtJwABs59NNkdCfy1kGEnVtw4TN9hnF1fzbOAEMlQrjR6YQGyRLQi0I5BZLK0zMzh9c3cIGErfali4RmCMr8XD25v3nUKvpz6URETfOjyw2ocALjV9qCENCIBATWCHgBmjOaxLxyIrAjyU9L5gM3YAAAcASURBVMIaPFOzN3Z9ikvugcGE5qEVn/mlZqj7SA8CIDCMwA4BMyxDpC6XgBlKUmphPTy9uJyuiKmH1CwLLEEABEAABMYlAAEzLu/sS3u4v5lz74OZ/0ETng9D0YeQsj+V4AAIgAAIDCIAATMI3zQTP97fNkNJTOD67PzqNS+n9dbK3IWkCnlRIX7ADRAAgTYEyvjGQ8C0qWvE2SJQqWolYki9nNqdSZr0e1tQMt6B6SgZVx5MB4HOBMr4xkPAdK54JBACMh9mTcQodT0lEUP1w/2EBQIIgAAIgMD4BDIVMOODQonbBETE8N4FB/uelIixTmMpBEg+EDIkgJrLsNJgsiEAAWMw4KMvAZnUy2mnJ2IKmwPDdTjwXUaX9EAIe5LHlwiHLEDN7am2UncX5BcETEGVGcsVETGVOyeGh5PyvMX60GV+nW5pc2DWvcOWXwLxJUJ8C/wSzSW39leUXDxKy04ImLTqI1trZDjJFTG0vMVa5zUvpt1lXnwS/6SytNbTuwNLHEcAgX4EDqaig0fzO6jzMzkriyFgsqqutI1tRMz6Q97ymxdz7CrqDB89vr39OO1agXUgkA8BNPj51FUKlq4LmGMX7hQshg1JExARU/9v0sIxVERMWr0xh871A1dR6X1RpF4a37T63CzxkQ8BWAoCIFAMgXUBc+DCXYzHcGQUAjIvhgtyRQxvJnSrtYdznYXaK3EKAQRAAARAYHwC6wJm/PJRYsEERMRwkL4OV8iY3piM/836uq4y16d619EFIpRCQM7qUnyBHyCQKQEImEwrLiezWcTMK1W9sP+hJLbP1OyNGY6RjUxCbvZmgjVPMz304AV3HCIrOGIUEJcABExc/uOWHrE0mRsj/6G0cdeO9MbMI5rVteim90VEWdfEiA8CoxLIQWT1AQJh1odakWkgYIqs1nSdqu/aWTgWZiFi8nyujUMZq/kQyLCBHtXkUoVZPmdoMpaOKWD8Oj3qN8av6VPPre69yEbEyNARKXou9cbXzne1/bLZIlCLOIiSIoFoNccnWYo8DtmUocmH3MGxTAjkK2DwjQl/igW8gtciIBcRY4eOlFbVX3UDjxO1G690YqPm0qkLWAICuwgkJmACtpi7vMe+wwQCX8FzEDEbQ0cLmctzGBqOxiCAK0cM6i3LROW0BIVoXQkkJmACt5hd6SB+cAI7Rcz5VRKP53eHjhjEoraVV/FOjQCuHGFrZFDuqJxB+JB4P4HEBMx+Q3GkXAK1MFgNJ5F6KeKhm8d+f+adLUWUGTrSSt/VNnYzCbFBAARAAASCEYCACYYWGXchIAKh0vpTJ43cnaTbP/DO3888I55YRFlbWMCsxJXdieWIBFAUCIAACGwTgIDZZoI9kQh89/b2JyxkiAXDnTVh7AfeGfGilOl5ERvkuTXt5r347QGSshF8E0Ad+SaK/BIiMMHTGwImofMPpiwJyAPveM3t9bjemEzLh/2/6zIa8VKp6oU8t6ZdSf56gNqVh1jdCaCOujNDimwIlHJ6dxBikxMwHdhkc96WaCj3xMzZrwUH8yZFz7l3RHOQ/Wafjw8ZopJwenH1KylD8tRK31UsXtr1vEgKBBAAARAAAS8EOgixyQmYDmy81MXwTKabw8P97fzh/mZtSIlpmN6YIULm5OLD52fnV19LkCEqCaTUE8UvzeJFeoAgXhgG3iAAAiCQMIHJCZiE6wKmbRFYyk0RFHxowcG8iXtjeMVM8m0jZESwSJAhIo6vRbAoUk9NUM5Lq2/qspydWAUBEAABEEiRwFEBM8xoGpYcqUGgJsA9Mbt6Y+SoETKn55efcY/KaxYocxtEsEgQwSKBlsJH0iwDCxZeWVQ8XMT508Pbm/d5G28QCEKAguSKTEFgugQCC5jlL+jp4oXnvglID4mIDc53waF5E9Er7lF5yTtkEq4JxIJFAu9r3jJEVDmChfOadxkuoiYnrIBANwK4GnbjVUBsuBCYQGABE9h6ZJ8EgRiNuggPDlL0Qm513guCe1lc0SICqItg2cwXjdAmEWynT0C+JulbOR0LUR++6hoCxhfJCecTs1FnETOXW515STsDDwsNFS0Trlq4njOBxvaY39DGiIJWhgqQEPUx1KY8qwcCJpt6m+YJmk31wFAQAIGJEAghQIaiS9GmoT4dT5+GgEHbfLym1DRP0BZgECVNAkVZhUtUUdUJZwohkIaAQdtcyOkEN0CgTAK4RKVUr5CTKdVGTFvSEDAxCaDsMglseYWL3hYS7ACBLAlATmZZbQGM7ixg0AwEqAVkOQIBXPRGgIwiMiRQ/jW9fA8zPO28mNxZwKAZaMUdkUAABEAgCwJJX9O9aI+kPcziHEnVyM4CJlVHYBcIpEHAyxU3DVdgBQjEJgDtEbsGRirfvW62L/L/AQAA//9qIM8tAAAABklEQVQDANJSqPyH0mh0AAAAAElFTkSuQmCC"
+        }
+      ]
+    },
+    {
+      "id": "user-5cab8574",
+      "fullName": "Camila Verificación",
+      "email": "bono.verify.1796932685883@correo.co",
+      "city": "Pasto, Nariño",
+      "joinedAt": "2026-12-10T19:58:06.155Z",
+      "role": "member",
+      "passwordHash": "265e7ca6bb6015c6ec83bab3dea0d54d6e7e1455ccf42e04380173eb568bafa2",
+      "passwordSalt": "f07f19a7f9fe84cc8247cead5287583e"
+    },
+    {
+      "id": "user-bb479119",
+      "fullName": "Norita Rivadeneira",
+      "email": "moritarivas15@gmail.com",
+      "city": "Pasto, Nariño",
+      "joinedAt": "2026-12-15T02:54:17.871Z",
+      "role": "member",
+      "passwordHash": "bd94c50c86b89be2ca583e9af0dfbf5e03b07c5b5097eda8bd4744891b582d67",
+      "passwordSalt": "fed2e389320ef839e3a65d43909b8206"
+    },
+    {
+      "id": "user-8cc76b91",
+      "googleUid": "AGCQYS4bW2dQBQr1mycWHCCQNuW2",
+      "fullName": "Luis guerrero",
+      "email": "xplorasinfronteras@gmail.com",
+      "city": "Pasto, Nariño",
+      "joinedAt": "2026-12-15T03:00:35.447Z",
+      "role": "member",
+      "passwordHash": "cda5138a836c01d81e662a7b3ca4d19011f58de5884775a39a02abcc749ce66b",
+      "passwordSalt": "76d57c7fdab904657f2b0aec54cd7e4c",
+      "documentType": "C.C.",
+      "documentId": "1085306760",
+      "documentIssuePlace": "Pasto",
+      "birthDate": "1994-07-28",
+      "age": 32,
+      "gender": "Masculino",
+      "phone": "3162270717",
+      "eps": "Sanitas",
+      "bloodType": "A+",
+      "medicalConditions": "No",
+      "emergencyContactName": "Nelly madre",
+      "emergencyPhone": "3162270717",
+      "nationality": "Colombiana",
+      "consentSignatureDataUrl": "data:image/png;base64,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",
+      "profileCompleted": true,
+      "consentAcceptedAt": "2026-12-15T03:35:49.185Z"
+    }
+  ],
+  "guestConsents": [],
+  "analyticsBuckets": [
+    {
+      "dateISO": "2026-12-06",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 1,
+      "totalDurationSec": 0,
+      "durationSamples": 0
+    },
+    {
+      "dateISO": "2026-12-07",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 6,
+      "totalDurationSec": 18,
+      "durationSamples": 4
+    },
+    {
+      "dateISO": "2026-12-07",
+      "entityType": "page",
+      "entityId": "/expediciones",
+      "entityTitle": "Expediciones",
+      "visits": 2,
+      "totalDurationSec": 1010,
+      "durationSamples": 8
+    },
+    {
+      "dateISO": "2026-12-07",
+      "entityType": "page",
+      "entityId": "/tienda",
+      "entityTitle": "Tienda",
+      "visits": 1,
+      "totalDurationSec": 0,
+      "durationSamples": 0
+    },
+    {
+      "dateISO": "2026-12-07",
+      "entityType": "page",
+      "entityId": "/guias",
+      "entityTitle": "Guías",
+      "visits": 5,
+      "totalDurationSec": 988,
+      "durationSamples": 11
+    },
+    {
+      "dateISO": "2026-12-07",
+      "entityType": "expedition",
+      "entityId": "exp-galeras-paramo",
+      "entityTitle": "Sendero de los Frailejones · Circunvalar Galeras",
+      "visits": 1,
+      "totalDurationSec": 302,
+      "durationSamples": 3
+    },
+    {
+      "dateISO": "2026-12-09",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 2,
+      "totalDurationSec": 858,
+      "durationSamples": 9
+    },
+    {
+      "dateISO": "2026-12-09",
+      "entityType": "page",
+      "entityId": "/expediciones",
+      "entityTitle": "Expediciones",
+      "visits": 19,
+      "totalDurationSec": 1128,
+      "durationSamples": 14
+    },
+    {
+      "dateISO": "2026-12-09",
+      "entityType": "expedition",
+      "entityId": "exp-galeras-paramo",
+      "entityTitle": "Sendero de los Frailejones · Circunvalar Galeras",
+      "visits": 8,
+      "totalDurationSec": 432,
+      "durationSamples": 7
+    },
+    {
+      "dateISO": "2026-12-09",
+      "entityType": "page",
+      "entityId": "/acceso",
+      "entityTitle": "Mi Tribu",
+      "visits": 12,
+      "totalDurationSec": 375,
+      "durationSamples": 7
+    },
+    {
+      "dateISO": "2026-12-09",
+      "entityType": "page",
+      "entityId": "/tienda",
+      "entityTitle": "Tienda",
+      "visits": 2,
+      "totalDurationSec": 10,
+      "durationSamples": 2
+    },
+    {
+      "dateISO": "2026-12-09",
+      "entityType": "page",
+      "entityId": "/guias",
+      "entityTitle": "Guías",
+      "visits": 2,
+      "totalDurationSec": 13,
+      "durationSamples": 2
+    },
+    {
+      "dateISO": "2026-12-09",
+      "entityType": "page",
+      "entityId": "/comunidad",
+      "entityTitle": "Comunidad",
+      "visits": 2,
+      "totalDurationSec": 8,
+      "durationSamples": 2
+    },
+    {
+      "dateISO": "2026-12-09",
+      "entityType": "page",
+      "entityId": "/territorio",
+      "entityTitle": "Territorio",
+      "visits": 1,
+      "totalDurationSec": 56,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-10",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 26,
+      "totalDurationSec": 1521,
+      "durationSamples": 30
+    },
+    {
+      "dateISO": "2026-12-10",
+      "entityType": "page",
+      "entityId": "/expediciones",
+      "entityTitle": "Expediciones",
+      "visits": 11,
+      "totalDurationSec": 885,
+      "durationSamples": 10
+    },
+    {
+      "dateISO": "2026-12-10",
+      "entityType": "expedition",
+      "entityId": "exp-rio-nambi",
+      "entityTitle": "Inmersión Bosque de Niebla · Piedemonte Costero",
+      "visits": 1,
+      "totalDurationSec": 15,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-10",
+      "entityType": "expedition",
+      "entityId": "exp-galeras-paramo",
+      "entityTitle": "Sendero de los Frailejones · Circunvalar Galeras",
+      "visits": 1,
+      "totalDurationSec": 381,
+      "durationSamples": 2
+    },
+    {
+      "dateISO": "2026-12-10",
+      "entityType": "page",
+      "entityId": "/acceso",
+      "entityTitle": "Mi Tribu",
+      "visits": 6,
+      "totalDurationSec": 31,
+      "durationSamples": 2
+    },
+    {
+      "dateISO": "2026-12-10",
+      "entityType": "page",
+      "entityId": "/guias",
+      "entityTitle": "Líder de Expedición",
+      "visits": 1,
+      "totalDurationSec": 0,
+      "durationSamples": 0
+    },
+    {
+      "dateISO": "2026-12-10",
+      "entityType": "page",
+      "entityId": "/comunidad",
+      "entityTitle": "Nuestra Tribu",
+      "visits": 1,
+      "totalDurationSec": 0,
+      "durationSamples": 0
+    },
+    {
+      "dateISO": "2026-12-10",
+      "entityType": "page",
+      "entityId": "/territorio",
+      "entityTitle": "Nuestro Territorio",
+      "visits": 1,
+      "totalDurationSec": 0,
+      "durationSamples": 0
+    },
+    {
+      "dateISO": "2026-12-10",
+      "entityType": "expedition",
+      "entityId": "exp-3a68b437",
+      "entityTitle": "Volcán Cumbal",
+      "visits": 5,
+      "totalDurationSec": 130,
+      "durationSamples": 5
+    },
+    {
+      "dateISO": "2026-12-10",
+      "entityType": "expedition",
+      "entityId": "exp-1e688b2c",
+      "entityTitle": "Torrentismo",
+      "visits": 3,
+      "totalDurationSec": 474,
+      "durationSamples": 7
+    },
+    {
+      "dateISO": "2026-12-10",
+      "entityType": "expedition",
+      "entityId": "exp-cocha-corota",
+      "entityTitle": "Travesía Laguna de La Cocha e Isla La Corota",
+      "visits": 1,
+      "totalDurationSec": 0,
+      "durationSamples": 0
+    },
+    {
+      "dateISO": "2026-12-11",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 4,
+      "totalDurationSec": 71,
+      "durationSamples": 3
+    },
+    {
+      "dateISO": "2026-12-11",
+      "entityType": "page",
+      "entityId": "/territorio",
+      "entityTitle": "Nuestro Territorio",
+      "visits": 8,
+      "totalDurationSec": 853,
+      "durationSamples": 9
+    },
+    {
+      "dateISO": "2026-12-11",
+      "entityType": "page",
+      "entityId": "/expediciones",
+      "entityTitle": "Expediciones",
+      "visits": 24,
+      "totalDurationSec": 757,
+      "durationSamples": 19
+    },
+    {
+      "dateISO": "2026-12-11",
+      "entityType": "expedition",
+      "entityId": "exp-5fcbc055",
+      "entityTitle": "Cascada del Refugio",
+      "visits": 9,
+      "totalDurationSec": 0,
+      "durationSamples": 0
+    },
+    {
+      "dateISO": "2026-12-11",
+      "entityType": "page",
+      "entityId": "/acceso",
+      "entityTitle": "Mi Tribu",
+      "visits": 9,
+      "totalDurationSec": 2,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-11",
+      "entityType": "expedition",
+      "entityId": "exp-3a7d5c58",
+      "entityTitle": "Volcán Imbabura",
+      "visits": 1,
+      "totalDurationSec": 0,
+      "durationSamples": 0
+    },
+    {
+      "dateISO": "2026-12-11",
+      "entityType": "page",
+      "entityId": "/tienda",
+      "entityTitle": "Tienda",
+      "visits": 2,
+      "totalDurationSec": 3,
+      "durationSamples": 2
+    },
+    {
+      "dateISO": "2026-12-11",
+      "entityType": "page",
+      "entityId": "/comunidad",
+      "entityTitle": "Nuestra Tribu",
+      "visits": 6,
+      "totalDurationSec": 6,
+      "durationSamples": 4
+    },
+    {
+      "dateISO": "2026-12-11",
+      "entityType": "page",
+      "entityId": "/guias",
+      "entityTitle": "Líder de Expedición",
+      "visits": 4,
+      "totalDurationSec": 9,
+      "durationSamples": 3
+    },
+    {
+      "dateISO": "2026-12-12",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 11,
+      "totalDurationSec": 781,
+      "durationSamples": 14
+    },
+    {
+      "dateISO": "2026-12-12",
+      "entityType": "page",
+      "entityId": "/acceso",
+      "entityTitle": "Mi Tribu",
+      "visits": 1,
+      "totalDurationSec": 13,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-12",
+      "entityType": "page",
+      "entityId": "/territorio",
+      "entityTitle": "Nuestro Territorio",
+      "visits": 0,
+      "totalDurationSec": 113,
+      "durationSamples": 2
+    },
+    {
+      "dateISO": "2026-12-15",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 12,
+      "totalDurationSec": 1923,
+      "durationSamples": 20
+    },
+    {
+      "dateISO": "2026-12-15",
+      "entityType": "expedition",
+      "entityId": "exp-bb5d36f6",
+      "entityTitle": "Nevado Cayambe",
+      "visits": 6,
+      "totalDurationSec": 129,
+      "durationSamples": 5
+    },
+    {
+      "dateISO": "2026-12-15",
+      "entityType": "expedition",
+      "entityId": "exp-3a68b437",
+      "entityTitle": "Volcán Cumbal",
+      "visits": 10,
+      "totalDurationSec": 636,
+      "durationSamples": 7
+    },
+    {
+      "dateISO": "2026-12-15",
+      "entityType": "page",
+      "entityId": "/acceso",
+      "entityTitle": "Mi Tribu",
+      "visits": 13,
+      "totalDurationSec": 408,
+      "durationSamples": 12
+    },
+    {
+      "dateISO": "2026-12-15",
+      "entityType": "page",
+      "entityId": "/expediciones",
+      "entityTitle": "Expediciones",
+      "visits": 25,
+      "totalDurationSec": 1652,
+      "durationSamples": 29
+    },
+    {
+      "dateISO": "2026-12-15",
+      "entityType": "expedition",
+      "entityId": "exp-8e752172",
+      "entityTitle": "Cascada la Esperanza",
+      "visits": 3,
+      "totalDurationSec": 221,
+      "durationSamples": 3
+    },
+    {
+      "dateISO": "2026-12-15",
+      "entityType": "page",
+      "entityId": "/tienda",
+      "entityTitle": "Tienda",
+      "visits": 5,
+      "totalDurationSec": 11,
+      "durationSamples": 4
+    },
+    {
+      "dateISO": "2026-12-15",
+      "entityType": "page",
+      "entityId": "/guias",
+      "entityTitle": "Líder de Expedición",
+      "visits": 1,
+      "totalDurationSec": 1,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-16",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 0,
+      "totalDurationSec": 660,
+      "durationSamples": 15
+    },
+    {
+      "dateISO": "2026-12-16",
+      "entityType": "page",
+      "entityId": "/expediciones",
+      "entityTitle": "Expediciones",
+      "visits": 10,
+      "totalDurationSec": 130,
+      "durationSamples": 6
+    },
+    {
+      "dateISO": "2026-12-16",
+      "entityType": "expedition",
+      "entityId": "exp-3a68b437",
+      "entityTitle": "Volcán Cumbal",
+      "visits": 2,
+      "totalDurationSec": 0,
+      "durationSamples": 0
+    },
+    {
+      "dateISO": "2026-12-16",
+      "entityType": "page",
+      "entityId": "/acceso",
+      "entityTitle": "Mi Tribu",
+      "visits": 7,
+      "totalDurationSec": 411,
+      "durationSamples": 12
+    },
+    {
+      "dateISO": "2026-12-16",
+      "entityType": "expedition",
+      "entityId": "exp-bb5d36f6",
+      "entityTitle": "Nevado Cayambe",
+      "visits": 1,
+      "totalDurationSec": 106,
+      "durationSamples": 2
+    },
+    {
+      "dateISO": "2026-12-17",
+      "entityType": "expedition",
+      "entityId": "exp-bb5d36f6",
+      "entityTitle": "Nevado Cayambe",
+      "visits": 1,
+      "totalDurationSec": 249,
+      "durationSamples": 4
+    },
+    {
+      "dateISO": "2026-12-17",
+      "entityType": "page",
+      "entityId": "/expediciones",
+      "entityTitle": "Expediciones",
+      "visits": 5,
+      "totalDurationSec": 1738,
+      "durationSamples": 14
+    },
+    {
+      "dateISO": "2026-12-17",
+      "entityType": "page",
+      "entityId": "/acceso",
+      "entityTitle": "Mi Tribu",
+      "visits": 16,
+      "totalDurationSec": 202,
+      "durationSamples": 8
+    },
+    {
+      "dateISO": "2026-12-17",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 3,
+      "totalDurationSec": 2,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-17",
+      "entityType": "page",
+      "entityId": "/territorio",
+      "entityTitle": "Nuestro Territorio",
+      "visits": 4,
+      "totalDurationSec": 16,
+      "durationSamples": 4
+    },
+    {
+      "dateISO": "2026-12-17",
+      "entityType": "page",
+      "entityId": "/comunidad",
+      "entityTitle": "Nuestra Tribu",
+      "visits": 3,
+      "totalDurationSec": 3,
+      "durationSamples": 3
+    },
+    {
+      "dateISO": "2026-12-17",
+      "entityType": "page",
+      "entityId": "/guias",
+      "entityTitle": "Líder de Expedición",
+      "visits": 2,
+      "totalDurationSec": 42,
+      "durationSamples": 2
+    },
+    {
+      "dateISO": "2026-12-17",
+      "entityType": "page",
+      "entityId": "/tienda",
+      "entityTitle": "Tienda",
+      "visits": 2,
+      "totalDurationSec": 14,
+      "durationSamples": 2
+    },
+    {
+      "dateISO": "2026-12-17",
+      "entityType": "expedition",
+      "entityId": "exp-3a68b437",
+      "entityTitle": "Volcán Cumbal",
+      "visits": 1,
+      "totalDurationSec": 5,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-17",
+      "entityType": "expedition",
+      "entityId": "exp-8e752172",
+      "entityTitle": "Cascada la Esperanza",
+      "visits": 1,
+      "totalDurationSec": 41,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-18",
+      "entityType": "page",
+      "entityId": "/expediciones",
+      "entityTitle": "Expediciones",
+      "visits": 6,
+      "totalDurationSec": 101,
+      "durationSamples": 7
+    },
+    {
+      "dateISO": "2026-12-18",
+      "entityType": "page",
+      "entityId": "/acceso",
+      "entityTitle": "Mi Tribu",
+      "visits": 24,
+      "totalDurationSec": 2479,
+      "durationSamples": 28
+    },
+    {
+      "dateISO": "2026-12-18",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 22,
+      "totalDurationSec": 578,
+      "durationSamples": 19
+    },
+    {
+      "dateISO": "2026-12-18",
+      "entityType": "expedition",
+      "entityId": "exp-bb5d36f6",
+      "entityTitle": "Nevado Cayambe",
+      "visits": 2,
+      "totalDurationSec": 26,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-18",
+      "entityType": "page",
+      "entityId": "/tienda",
+      "entityTitle": "Tienda",
+      "visits": 0,
+      "totalDurationSec": 38,
+      "durationSamples": 3
+    },
+    {
+      "dateISO": "2026-12-21",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 8,
+      "totalDurationSec": 809,
+      "durationSamples": 14
+    },
+    {
+      "dateISO": "2026-12-21",
+      "entityType": "page",
+      "entityId": "/expediciones",
+      "entityTitle": "Expediciones",
+      "visits": 6,
+      "totalDurationSec": 0,
+      "durationSamples": 0
+    },
+    {
+      "dateISO": "2026-12-21",
+      "entityType": "expedition",
+      "entityId": "exp-8e752172",
+      "entityTitle": "Cascada la Esperanza",
+      "visits": 2,
+      "totalDurationSec": 0,
+      "durationSamples": 0
+    },
+    {
+      "dateISO": "2026-12-21",
+      "entityType": "page",
+      "entityId": "/territorio",
+      "entityTitle": "Nuestro Territorio",
+      "visits": 0,
+      "totalDurationSec": 71,
+      "durationSamples": 8
+    },
+    {
+      "dateISO": "2026-12-22",
+      "entityType": "expedition",
+      "entityId": "exp-8e752172",
+      "entityTitle": "Cascada la Esperanza",
+      "visits": 2,
+      "totalDurationSec": 14,
+      "durationSamples": 2
+    },
+    {
+      "dateISO": "2026-12-22",
+      "entityType": "page",
+      "entityId": "/expediciones",
+      "entityTitle": "Expediciones",
+      "visits": 1,
+      "totalDurationSec": 247,
+      "durationSamples": 4
+    },
+    {
+      "dateISO": "2026-12-22",
+      "entityType": "page",
+      "entityId": "/tienda",
+      "entityTitle": "Tienda",
+      "visits": 1,
+      "totalDurationSec": 2,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-22",
+      "entityType": "page",
+      "entityId": "/guias",
+      "entityTitle": "Líder de Expedición",
+      "visits": 1,
+      "totalDurationSec": 90,
+      "durationSamples": 2
+    },
+    {
+      "dateISO": "2026-12-22",
+      "entityType": "page",
+      "entityId": "/comunidad",
+      "entityTitle": "Nuestra Tribu",
+      "visits": 1,
+      "totalDurationSec": 3,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-22",
+      "entityType": "page",
+      "entityId": "/territorio",
+      "entityTitle": "Nuestro Territorio",
+      "visits": 1,
+      "totalDurationSec": 15,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-22",
+      "entityType": "expedition",
+      "entityId": "exp-5fcbc055",
+      "entityTitle": "Cascada del Refugio",
+      "visits": 1,
+      "totalDurationSec": 3,
+      "durationSamples": 1
+    }
+  ],
+  "eventWhatsappDispatches": {},
+  "deletedRecordIds": {
+    "reservations": [],
+    "orders": [],
+    "inquiries": [],
+    "media": [],
+    "expeditions": [],
+    "guides": [],
+    "products": [],
+    "posts": [],
+    "reviews": []
+  },
+  "billingCounters": {
+    "purchaseCount": 1,
+    "invoiceCount": 1
+  },
+  "contentUpdatedAt": {}
+}
