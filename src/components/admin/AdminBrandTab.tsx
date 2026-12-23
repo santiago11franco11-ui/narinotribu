@@ -96,7 +96,7 @@ export function AdminBrandTab({
   const [newPastLocation, setNewPastLocation] = useState('Pasto, Nariño');
   const [newPastCount, setNewPastCount] = useState(12);
   const [newPastSummary, setNewPastSummary] = useState('');
-  const [newPastImage, setNewPastImage] = useState('/src/assets/images/hero_cocha_expedition_1796165936072.jpg');
+  const [newPastImage, setNewPastImage] = useState('');
   const [newPastVideo, setNewPastVideo] = useState('');
 
   const saveConfig = async (nextConfig: SiteConfig, message: string) => {
@@ -128,7 +128,7 @@ export function AdminBrandTab({
       location: newPastLocation.trim() || 'Nariño',
       participantsCount: Math.max(1, Number(newPastCount) || 10),
       summary: newPastSummary.trim() || 'Jornada comunitaria en territorio nariñense.',
-      imageUrl: newPastImage.trim() || '/src/assets/images/hero_cocha_expedition_1796165936072.jpg',
+      imageUrl: newPastImage.trim(),
       videoUrl: newPastVideo.trim() || undefined,
     };
     const next = structuredClone(draft);

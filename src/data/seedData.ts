@@ -568,9 +568,7 @@ export const SEED_GUIDES: Guide[] = [
     ],
     "bio": "Nacido en San Juan de Pasto, apasionado por la aventura y el ecoturismo.",
     "initials": "LG",
-    "expeditionSlugs": [
-      "travesia-laguna-la-cocha-corota"
-    ]
+    "expeditionSlugs": []
   },
   {
     "id": "guide-valeria",
@@ -592,10 +590,7 @@ export const SEED_GUIDES: Guide[] = [
     ],
     "bio": "Aventurero bilingüe con experiencia en subir volcanes, nevados, torrentismo and others.",
     "initials": "SF",
-    "expeditionSlugs": [
-      "sendero-frailejones-galeras",
-      "cumbre-laguna-verde-azufral"
-    ]
+    "expeditionSlugs": []
   },
   {
     "id": "guide-jairo",
@@ -617,9 +612,7 @@ export const SEED_GUIDES: Guide[] = [
     ],
     "bio": "Tiene una mini cámara excelente, full HD, de Temu, graba en 4k, 5k y cualquier otro numero con K. Al contratarla debe incluirle hospedaje, desayuno, almuerzo, merienda, cena, transporte y videos con el Dron. Es muy temperamental, deben hablarle bonito, NO ESTRESARLA porque sino toma fotos mal. Posdata, duerme mucho. y mira debajo de los lentes. (No es que te este mirando mal)",
     "initials": "SM",
-    "expeditionSlugs": [
-      "inmersion-bosque-niebla-nambi"
-    ]
+    "expeditionSlugs": []
   },
   {
     "id": "guide-carmen",
@@ -641,9 +634,7 @@ export const SEED_GUIDES: Guide[] = [
     ],
     "bio": "Es buena persona, hay que hablarle suave. A veces es raro pero es chevere. No le den hongos.",
     "initials": "CP",
-    "expeditionSlugs": [
-      "ruta-terrazas-canon-guaitara"
-    ]
+    "expeditionSlugs": []
   },
   {
     "id": "guide-3346884e",

@@ -319,60 +319,62 @@ export function AboutSection({
       )}
 
       {/* Excursiones Realizadas */}
-      <div className="space-y-6">
-        <div className="space-y-1">
-          <p className="text-xs font-mono text-[#3E9E6E]">Memoria en ruta</p>
-          <h3 className="font-display text-2xl font-bold text-[#F3EFE6]">
-            Excursiones realizadas
-          </h3>
-        </div>
+      {about.pastExcursions.length > 0 && (
+        <div className="space-y-6">
+          <div className="space-y-1">
+            <p className="text-xs font-mono text-[#3E9E6E]">Memoria en ruta</p>
+            <h3 className="font-display text-2xl font-bold text-[#F3EFE6]">
+              Excursiones realizadas
+            </h3>
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {about.pastExcursions.map((item) => (
-            <article
-              key={item.id}
-              data-testid="past-excursion-card"
-              className="rounded-xl border border-[#F3EFE6]/10 bg-[#121715]/90 overflow-hidden flex flex-col"
-            >
-              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0B0E0D]">
-                {item.videoUrl ? (
-                  <video
-                    src={item.videoUrl}
-                    poster={item.imageUrl}
-                    controls
-                    playsInline
-                    muted
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <SafeImage
-                    src={item.imageUrl}
-                    alt={item.title}
-                    className="w-full h-full object-cover"
-                  />
-                )}
-              </div>
-              <div className="p-5 space-y-2.5 flex-1 flex flex-col justify-between">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-xs font-mono text-[#9AA59F]">
-                    <span className="text-[#EAB344]">{item.dateLabel}</span>
-                    <span className="inline-flex items-center gap-1 tabular-nums">
-                      <Users className="w-3.5 h-3.5 text-[#3E9E6E]" aria-hidden="true" />
-                      {item.participantsCount} caminantes
-                    </span>
-                  </div>
-                  <h4 className="font-display text-base font-bold text-[#F3EFE6]">{item.title}</h4>
-                  <p className="text-xs text-[#9AA59F] leading-relaxed">{item.summary}</p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {about.pastExcursions.map((item) => (
+              <article
+                key={item.id}
+                data-testid="past-excursion-card"
+                className="rounded-xl border border-[#F3EFE6]/10 bg-[#121715]/90 overflow-hidden flex flex-col"
+              >
+                <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0B0E0D]">
+                  {item.videoUrl ? (
+                    <video
+                      src={item.videoUrl}
+                      poster={item.imageUrl}
+                      controls
+                      playsInline
+                      muted
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <SafeImage
+                      src={item.imageUrl}
+                      alt={item.title}
+                      className="w-full h-full object-cover"
+                    />
+                  )}
                 </div>
-                <p className="text-xs text-[#9AA59F] pt-2 border-t border-[#F3EFE6]/10 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#D99B26] shrink-0" aria-hidden="true" />
-                  <span>{item.location}</span>
-                </p>
-              </div>
-            </article>
-          ))}
+                <div className="p-5 space-y-2.5 flex-1 flex flex-col justify-between">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs font-mono text-[#9AA59F]">
+                      <span className="text-[#EAB344]">{item.dateLabel}</span>
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Users className="w-3.5 h-3.5 text-[#3E9E6E]" aria-hidden="true" />
+                        {item.participantsCount} caminantes
+                      </span>
+                    </div>
+                    <h4 className="font-display text-base font-bold text-[#F3EFE6]">{item.title}</h4>
+                    <p className="text-xs text-[#9AA59F] leading-relaxed">{item.summary}</p>
+                  </div>
+                  <p className="text-xs text-[#9AA59F] pt-2 border-t border-[#F3EFE6]/10 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#D99B26] shrink-0" aria-hidden="true" />
+                    <span>{item.location}</span>
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Comentarios y Reseñas de Usuarios */}
       <div className="space-y-6 pt-4 border-t border-[#F3EFE6]/10">

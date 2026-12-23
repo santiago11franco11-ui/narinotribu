@@ -121,14 +121,110 @@ async function runWithConcurrency<T>(
   await Promise.all(runners);
 }
 
-const SITE_STATE_CACHE_KEY = 'narino_tribu_cloud_site_cache_v1';
+const LEGACY_SITE_STATE_CACHE_KEY = 'narino_tribu_cloud_site_cache_v1';
+const SITE_STATE_CACHE_KEY = 'narino_tribu_cloud_site_cache_v2';
 const SITE_STATE_CACHE_TTL_MS = 5 * 60 * 1000;
 const MEDIA_SESSION_CACHE_PREFIX = 'nt_media_v1_';
+
+const LEGACY_STARTER_PAST_EXCURSION_TITLES = new Set([
+  'amanecer comunitario · isla la corota',
+  'amanecer comunitario isla la corota',
+  'travesia de paramo · frailejones del galeras',
+  'travesia de paramo frailejones del galeras',
+  'expedicion aviturismo · bosque de niebla',
+  'expedicion aviturismo bosque de niebla',
+]);
+
+const LEGACY_DELETED_STARTER_IMAGE_SUBSTRINGS = [
+  'exp_bosque_niebla_1796165937937.jpg',
+  'exp_canyon_guaitara_1796165939107.jpg',
+  'shop_ruana_andina_1796165940532.jpg',
+];
+
+const LEGACY_STARTER_EXPEDITION_SLUGS = new Set([
+  'sendero-frailejones-galeras',
+  'cumbre-laguna-verde-azufral',
+  'travesia-laguna-la-cocha-corota',
+  'inmersion-bosque-niebla-nambi',
+  'ruta-terrazas-canon-guaitara',
+]);
+
+function normalizeLegacyTitle(value: unknown): string {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isLegacyStarterPastExcursion(item: unknown): boolean {
+  if (!item || typeof item !== 'object') return false;
+  const rec = item as Record<string, unknown>;
+  const titleNorm = normalizeLegacyTitle(rec.title);
+  if (LEGACY_STARTER_PAST_EXCURSION_TITLES.has(titleNorm)) return true;
+  const img = String(rec.imageUrl || '').toLowerCase();
+  if (img && LEGACY_DELETED_STARTER_IMAGE_SUBSTRINGS.some((part) => img.includes(part))) {
+    return true;
+  }
+  return false;
+}
+
+function sanitizeLegacyStarterSnapshot(snapshot: CloudSiteStateSnapshot): CloudSiteStateSnapshot {
+  const nextSiteConfig = snapshot.siteConfig?.about?.pastExcursions
+    ? {
+        ...snapshot.siteConfig,
+        about: {
+          ...snapshot.siteConfig.about,
+          pastExcursions: snapshot.siteConfig.about.pastExcursions.filter(
+            (item) => !isLegacyStarterPastExcursion(item)
+          ),
+        },
+      }
+    : snapshot.siteConfig;
+
+  const nextExpeditions = Array.isArray(snapshot.expeditions)
+    ? snapshot.expeditions.filter((exp) => {
+        const slug = String(exp?.slug || '').trim().toLowerCase();
+        return !LEGACY_STARTER_EXPEDITION_SLUGS.has(slug);
+      })
+    : snapshot.expeditions;
+
+  const nextGuides = Array.isArray(snapshot.guides)
+    ? snapshot.guides.map((guide) => ({
+        ...guide,
+        expeditionSlugs: Array.isArray(guide.expeditionSlugs)
+          ? guide.expeditionSlugs.filter(
+              (slug) => !LEGACY_STARTER_EXPEDITION_SLUGS.has(String(slug || '').trim().toLowerCase())
+            )
+          : [],
+      }))
+    : snapshot.guides;
+
+  return {
+    ...snapshot,
+    siteConfig: nextSiteConfig,
+    expeditions: nextExpeditions,
+    guides: nextGuides,
+  };
+}
 
 let siteStateMemoryCache: { snapshot: CloudSiteStateSnapshot; cachedAt: number } | null = null;
 let inFlightSiteState: Promise<CloudSiteStateSnapshot> | null = null;
 
+function purgeLegacySiteStateCache(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(LEGACY_SITE_STATE_CACHE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+purgeLegacySiteStateCache();
+
 function readSiteStateStorageCache(): { snapshot: CloudSiteStateSnapshot; cachedAt: number } | null {
+  purgeLegacySiteStateCache();
   if (typeof localStorage === 'undefined') return null;
   try {
     const raw = localStorage.getItem(SITE_STATE_CACHE_KEY);
@@ -137,7 +233,10 @@ function readSiteStateStorageCache(): { snapshot: CloudSiteStateSnapshot; cached
     if (!parsed || typeof parsed.cachedAt !== 'number' || !parsed.snapshot?.hasCloudData) {
       return null;
     }
-    return { snapshot: parsed.snapshot, cachedAt: parsed.cachedAt };
+    return {
+      snapshot: sanitizeLegacyStarterSnapshot(parsed.snapshot),
+      cachedAt: parsed.cachedAt,
+    };
   } catch {
     return null;
   }
@@ -145,8 +244,10 @@ function readSiteStateStorageCache(): { snapshot: CloudSiteStateSnapshot; cached
 
 function writeSiteStateStorageCache(snapshot: CloudSiteStateSnapshot): void {
   if (!snapshot.hasCloudData) return;
-  const entry = { snapshot, cachedAt: Date.now() };
+  const sanitized = sanitizeLegacyStarterSnapshot(snapshot);
+  const entry = { snapshot: sanitized, cachedAt: Date.now() };
   siteStateMemoryCache = entry;
+  purgeLegacySiteStateCache();
   if (typeof localStorage === 'undefined') return;
   try {
     localStorage.setItem(SITE_STATE_CACHE_KEY, JSON.stringify(entry));
@@ -157,6 +258,7 @@ function writeSiteStateStorageCache(snapshot: CloudSiteStateSnapshot): void {
 
 export function invalidateCloudSiteStateCache(): void {
   siteStateMemoryCache = null;
+  purgeLegacySiteStateCache();
   if (typeof localStorage === 'undefined') return;
   try {
     localStorage.removeItem(SITE_STATE_CACHE_KEY);
@@ -166,7 +268,9 @@ export function invalidateCloudSiteStateCache(): void {
 }
 
 export function readCachedCloudSiteState(): CloudSiteStateSnapshot | null {
-  if (siteStateMemoryCache?.snapshot.hasCloudData) return siteStateMemoryCache.snapshot;
+  if (siteStateMemoryCache?.snapshot.hasCloudData) {
+    return sanitizeLegacyStarterSnapshot(siteStateMemoryCache.snapshot);
+  }
   const stored = readSiteStateStorageCache();
   if (stored?.snapshot.hasCloudData) {
     siteStateMemoryCache = stored;
@@ -343,8 +447,9 @@ export async function loadCloudSiteState(options?: {
     };
 
     if (hasCloudData) {
-      writeSiteStateStorageCache(snapshot);
-      return snapshot;
+      const sanitized = sanitizeLegacyStarterSnapshot(snapshot);
+      writeSiteStateStorageCache(sanitized);
+      return sanitized;
     }
 
     return readCachedCloudSiteState() || empty;
