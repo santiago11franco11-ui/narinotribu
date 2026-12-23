@@ -17,6 +17,7 @@ import {
 } from './ImageCropModal';
 import { useModalDismiss } from '../hooks/useModalDismiss';
 import { ApiError, tribuApi } from '../utils/api';
+import { isStaticCloudMode } from '../utils/cloudFallback';
 import { canWriteToCloud, saveInquiryToCloud } from '../utils/cloudStore';
 import {
   buildWhatsAppUrl,
@@ -202,7 +203,7 @@ export function SupportDrawer({ user, adminWhatsapp }: SupportDrawerProps) {
     };
 
     const connectWs = () => {
-      if (!active || stopped) return;
+      if (!active || stopped || isStaticCloudMode()) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const url = `${protocol}//${window.location.host}/ws/support?role=user&inquiryId=${encodeURIComponent(

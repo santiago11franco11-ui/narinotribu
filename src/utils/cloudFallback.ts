@@ -1,4 +1,4 @@
-import { doc, getDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc } from 'firebase/firestore';
 import { auth, db, onFirebaseAuthChange, signOutFirebase } from '../firebase';
 import {
   SEED_EXPEDITIONS,
@@ -46,6 +46,7 @@ import {
   uploadImageToCloudMedia,
   uploadReceiptToCloudMedia,
 } from './cloudStore';
+import { sanitizeDocId } from './cloudSyncHelpers';
 import {
   appendConsentVersionHistory,
   calculateCartTotals,
@@ -290,7 +291,6 @@ function buildAdminAccountsFromRegistry(registry: {
       role: isPrincipal ? 'principal' : 'sub_principal',
       linkedGuideId: null,
       active: true,
-      immutable: isFounder,
       addedAt: now,
       updatedAt: now,
     };
@@ -510,10 +510,19 @@ export async function handleStaticCloudRequest(
     const dataBase64 = String(body.dataBase64 || '');
     const filename = String(body.filename || 'imagen.jpg');
     const mimeType = String(body.mimeType || 'image/jpeg');
-    const cloudRef =
-      path === '/api/reservations/upload-receipt'
-        ? await uploadReceiptToCloudMedia(dataBase64, filename, mimeType)
-        : await uploadImageToCloudMedia(dataBase64, filename, mimeType);
+    let cloudRef: string | null = null;
+    try {
+      cloudRef =
+        path === '/api/reservations/upload-receipt'
+          ? await uploadReceiptToCloudMedia(dataBase64, filename, mimeType)
+          : await uploadImageToCloudMedia(dataBase64, filename, mimeType);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message.includes('permission')
+          ? 'Tu cuenta no tiene permisos para subir archivos a la galería pública en la nube.'
+          : 'No se pudo subir la imagen a la nube. Verifica que no supere 5 MB.';
+      return fail(msg, 400);
+    }
     if (!cloudRef) {
       return fail('No se pudo subir la imagen a la nube. Verifica que no supere 5 MB.', 400);
     }
@@ -862,14 +871,21 @@ export async function handleStaticCloudRequest(
   }
 
   if (
-    (path === '/api/admin/media' || path === '/api/admin/guides/upload-photo') &&
+    (path === '/api/admin/upload' ||
+      path === '/api/admin/media' ||
+      path === '/api/admin/guides/upload-photo') &&
     method === 'POST'
   ) {
     if (!canWriteToCloud()) return fail('Inicia sesión como administrador con Google.', 401);
     const dataBase64 = String(body.dataBase64 || '');
     const filename = String(body.filename || 'imagen.jpg');
     const mimeType = String(body.mimeType || 'image/jpeg');
-    const cloudRef = await uploadImageToCloudMedia(dataBase64, filename, mimeType);
+    let cloudRef: string;
+    try {
+      cloudRef = await uploadImageToCloudMedia(dataBase64, filename, mimeType);
+    } catch {
+      return fail('No se pudo subir la imagen a la nube. Verifica tus permisos de administrador.', 400);
+    }
     if (!cloudRef) return fail('No se pudo subir la imagen a la nube.', 400);
     const asset: MediaAsset = {
       id: makeShortId('med'),
@@ -1045,20 +1061,29 @@ export async function handleStaticCloudRequest(
   // Posts CRUD
   if (path === '/api/posts' && method === 'POST') {
     const state = await loadMergedSiteState();
+    const rawBody = body.body ?? body.bodyText ?? '';
+    const bodyLines = Array.isArray(rawBody)
+      ? rawBody.map((line) => String(line || '')).filter(Boolean)
+      : String(rawBody)
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean);
+    const excerptSource = bodyLines.join(' ');
     const post: CommunityPost = {
       id: makeShortId('post'),
       slug: slugify(String(body.title || 'publicacion')),
       title: String(body.title || 'Publicación'),
       category: (body.category as CommunityPost['category']) || 'Anuncio',
-      author: String(body.author || auth.currentUser?.displayName || 'Equipo Nariño Tribu'),
+      author: String(body.authorName || body.author || auth.currentUser?.displayName || 'Equipo Nariño Tribu'),
       dateLabel: formatDateISOToSpanishLabel(new Date().toISOString().slice(0, 10)),
       readTime: '2 min',
-      excerpt: String(body.bodyText || '').slice(0, 140),
-      body: String(body.bodyText || '')
-        .split('\n')
-        .filter(Boolean),
+      excerpt: excerptSource.slice(0, 140),
+      body: bodyLines,
       comments: [],
       ...(typeof body.imageUrl === 'string' && body.imageUrl ? { imageUrl: body.imageUrl } : {}),
+      ...(typeof body.videoUrl === 'string' && body.videoUrl ? { videoUrl: body.videoUrl } : {}),
+      ...(typeof body.audioUrl === 'string' && body.audioUrl ? { audioUrl: body.audioUrl } : {}),
+      ...(typeof body.audioTitle === 'string' && body.audioTitle ? { audioTitle: body.audioTitle } : {}),
     };
     const nextPosts = [post, ...state.posts];
     await syncPostsToCloud(nextPosts);
@@ -1071,7 +1096,20 @@ export async function handleStaticCloudRequest(
     const state = await loadMergedSiteState();
     const idx = state.posts.findIndex((p) => p.id === id);
     if (idx === -1) return fail('Publicación no encontrada.', 404);
-    const updated = { ...state.posts[idx], ...(body as Partial<CommunityPost>) } as CommunityPost;
+    const incoming = { ...(body as Partial<CommunityPost> & { bodyText?: string }) };
+    const nextBody =
+      Array.isArray(incoming.body)
+        ? incoming.body
+        : typeof incoming.bodyText === 'string'
+        ? incoming.bodyText.split('\n').map((l) => l.trim()).filter(Boolean)
+        : state.posts[idx].body;
+    delete incoming.bodyText;
+    const updated: CommunityPost = {
+      ...state.posts[idx],
+      ...incoming,
+      body: nextBody,
+      excerpt: incoming.excerpt || nextBody.join(' ').slice(0, 140),
+    };
     const nextPosts = state.posts.map((p, i) => (i === idx ? updated : p));
     await syncPostsToCloud(nextPosts);
     return ok({ post: updated, posts: nextPosts });
@@ -1104,8 +1142,28 @@ export async function handleStaticCloudRequest(
     return ok({ review, reviews: nextReviews }, 201);
   }
 
+  const reviewMatch = path.match(/^\/api\/admin\/reviews\/([^/]+)$/);
+  if (reviewMatch && (method === 'PATCH' || method === 'PUT')) {
+    const id = decodeURIComponent(reviewMatch[1]);
+    const state = await loadMergedSiteState();
+    const nextReviews = state.reviews.map((r) =>
+      r.id === id ? { ...r, featured: Boolean(body.featured) } : r
+    );
+    await syncReviewsToCloud(nextReviews);
+    return ok({ reviews: nextReviews });
+  }
+
+  if (reviewMatch && method === 'DELETE') {
+    const id = decodeURIComponent(reviewMatch[1]);
+    const state = await loadMergedSiteState();
+    const nextReviews = state.reviews.filter((r) => r.id !== id);
+    await syncReviewsToCloud(nextReviews);
+    await recordAdminTombstoneInCloud('reviews', id);
+    return ok({ reviews: nextReviews });
+  }
+
   // Staff accounts via Firestore admins_registry
-  if (path === '/api/admin/staff-accounts' && method === 'POST') {
+  if ((path === '/api/admin/admins' || path === '/api/admin/staff-accounts') && method === 'POST') {
     const registry = await resolveAdminRegistry();
     const accounts = buildAdminAccountsFromRegistry(registry);
     const email = String(body.email || '').trim().toLowerCase();
@@ -1113,48 +1171,152 @@ export async function handleStaticCloudRequest(
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return fail('Ingresa un correo válido.', 400);
     }
-    const nextAccounts = [
+    const nextAccounts: AdminAccount[] = [
       ...accounts.filter((a) => a.email !== email),
       {
         email,
         fullName: String(body.fullName || email.split('@')[0]),
         role,
-        linkedGuideId: null,
-        active: true,
-        immutable: false,
+        linkedGuideId: (body.linkedGuideId as string | null) ?? null,
+        active: body.active !== false,
         addedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       },
     ];
     await syncAdminsRegistryToCloud(nextAccounts);
-    return ok({ adminAccounts: nextAccounts }, 201);
+    return ok(
+      {
+        adminEmails: nextAccounts.filter((a) => a.active).map((a) => a.email),
+        adminAccounts: nextAccounts,
+      },
+      201
+    );
   }
 
-  // Reservation status update in Firestore
+  const adminEmailMatch = path.match(/^\/api\/admin\/admins\/([^/]+)$/);
+  if (adminEmailMatch && method === 'PATCH') {
+    const email = decodeURIComponent(adminEmailMatch[1]).trim().toLowerCase();
+    const registry = await resolveAdminRegistry();
+    const accounts = buildAdminAccountsFromRegistry(registry);
+    const nextAccounts = accounts.map((a) =>
+      a.email === email
+        ? {
+            ...a,
+            ...(typeof body.fullName === 'string' ? { fullName: body.fullName } : {}),
+            ...(typeof body.role === 'string' ? { role: body.role as AdminRole } : {}),
+            ...(body.active !== undefined ? { active: Boolean(body.active) } : {}),
+            ...(body.linkedGuideId !== undefined
+              ? { linkedGuideId: (body.linkedGuideId as string | null) ?? null }
+              : {}),
+            updatedAt: new Date().toISOString(),
+          }
+        : a
+    );
+    await syncAdminsRegistryToCloud(nextAccounts);
+    return ok({
+      adminEmails: nextAccounts.filter((a) => a.active).map((a) => a.email),
+      adminAccounts: nextAccounts,
+    });
+  }
+
+  if (adminEmailMatch && method === 'DELETE') {
+    const email = decodeURIComponent(adminEmailMatch[1]).trim().toLowerCase();
+    if (email === PRIMARY_ADMIN_EMAIL.trim().toLowerCase()) {
+      return fail('No se puede eliminar la cuenta fundadora principal.', 400);
+    }
+    const registry = await resolveAdminRegistry();
+    const nextAccounts = buildAdminAccountsFromRegistry(registry).filter((a) => a.email !== email);
+    await syncAdminsRegistryToCloud(nextAccounts);
+    return ok({
+      adminEmails: nextAccounts.filter((a) => a.active).map((a) => a.email),
+      adminAccounts: nextAccounts,
+    });
+  }
+
+  // Reservation status update & delete in Firestore
   const adminResMatch = path.match(/^\/api\/admin\/reservations\/([^/]+)$/);
-  if (adminResMatch && method === 'PUT') {
+  if (adminResMatch && (method === 'PATCH' || method === 'PUT')) {
     const id = decodeURIComponent(adminResMatch[1]);
     const op = await loadOperationalCloudState({ isAdmin: true, uid: auth.currentUser?.uid });
     const target = op.reservations.find((r) => r.id === id);
     if (!target) return fail('Reserva no encontrada.', 404);
     const updated: Reservation = { ...target, ...(body as Partial<Reservation>) };
     await saveReservationToCloud(updated);
-    return ok({ reservation: updated });
+    const nextList = op.reservations.map((r) => (r.id === id ? updated : r));
+    const state = await loadMergedSiteState();
+    return ok({ reservation: updated, reservations: nextList, expeditions: state.expeditions });
   }
 
+  if (adminResMatch && method === 'DELETE') {
+    const id = decodeURIComponent(adminResMatch[1]);
+    const docId = sanitizeDocId(id, 'res');
+    await deleteDoc(doc(db, 'reservations', docId));
+    await recordAdminTombstoneInCloud('reservations', id);
+    const [op, state] = await Promise.all([
+      loadOperationalCloudState({ isAdmin: true, uid: auth.currentUser?.uid }),
+      loadMergedSiteState(),
+    ]);
+    return ok({
+      deletedId: id,
+      reservations: op.reservations.filter((r) => r.id !== id),
+      expeditions: state.expeditions,
+    });
+  }
+
+  // Order status update & delete in Firestore
   const adminOrderMatch = path.match(/^\/api\/admin\/orders\/([^/]+)$/);
-  if (adminOrderMatch && method === 'PUT') {
+  if (adminOrderMatch && (method === 'PATCH' || method === 'PUT')) {
     const id = decodeURIComponent(adminOrderMatch[1]);
     const op = await loadOperationalCloudState({ isAdmin: true, uid: auth.currentUser?.uid });
     const target = op.orders.find((o) => o.id === id);
     if (!target) return fail('Pedido no encontrado.', 404);
     const updated: Order = { ...target, ...(body as Partial<Order>) };
     await saveOrderToCloud(updated);
-    return ok({ order: updated });
+    const nextList = op.orders.map((o) => (o.id === id ? updated : o));
+    const state = await loadMergedSiteState();
+    return ok({ order: updated, orders: nextList, products: state.products });
   }
 
-  if (path === '/api/admin/mark-users-seen' && method === 'POST') {
-    return ok({ ok: true });
+  if (adminOrderMatch && method === 'DELETE') {
+    const id = decodeURIComponent(adminOrderMatch[1]);
+    const docId = sanitizeDocId(id, 'ord');
+    await deleteDoc(doc(db, 'orders', docId));
+    await recordAdminTombstoneInCloud('orders', id);
+    const [op, state] = await Promise.all([
+      loadOperationalCloudState({ isAdmin: true, uid: auth.currentUser?.uid }),
+      loadMergedSiteState(),
+    ]);
+    return ok({
+      deletedId: id,
+      orders: op.orders.filter((o) => o.id !== id),
+      products: state.products,
+    });
+  }
+
+  // Inquiry update & delete in Firestore
+  const adminInqMatch = path.match(/^\/api\/admin\/inquiries\/([^/]+)$/);
+  if (adminInqMatch && (method === 'PATCH' || method === 'PUT')) {
+    const id = decodeURIComponent(adminInqMatch[1]);
+    const op = await loadOperationalCloudState({ isAdmin: true, uid: auth.currentUser?.uid });
+    const target = op.inquiries.find((i) => i.id === id);
+    if (!target) return fail('Consulta no encontrada.', 404);
+    const updated: Inquiry = { ...target, ...(body as Partial<Inquiry>) };
+    await saveInquiryToCloud(updated);
+    const nextList = op.inquiries.map((i) => (i.id === id ? updated : i));
+    return ok({ inquiry: updated, inquiries: nextList });
+  }
+
+  if (adminInqMatch && method === 'DELETE') {
+    const id = decodeURIComponent(adminInqMatch[1]);
+    const docId = sanitizeDocId(id, 'inq');
+    await deleteDoc(doc(db, 'inquiries', docId));
+    await recordAdminTombstoneInCloud('inquiries', id);
+    const op = await loadOperationalCloudState({ isAdmin: true, uid: auth.currentUser?.uid });
+    return ok({ deletedId: id, inquiries: op.inquiries.filter((i) => i.id !== id) });
+  }
+
+  if ((path === '/api/admin/users/mark-seen' || path === '/api/admin/mark-users-seen') && method === 'POST') {
+    return ok({ ok: true, lastSeenNewUsersAt: new Date().toISOString(), newRegistrationsCount: 0 });
   }
 
   if (path === '/api/analytics/track' && method === 'POST') {

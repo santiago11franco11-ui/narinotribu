@@ -1905,6 +1905,33 @@
       "visits": 1,
       "totalDurationSec": 3,
       "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-23",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 1,
+      "totalDurationSec": 131,
+      "durationSamples": 4
+    },
+    {
+      "dateISO": "2026-12-23",
+      "entityType": "page",
+      "entityId": "/expediciones",
+      "entityTitle": "Expediciones",
+      "visits": 1,
+      "totalDurationSec": 10,
+      "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-23",
+      "entityType": "expedition",
+      "entityId": "exp-8e752172",
+      "entityTitle": "Cascada la Esperanza",
+      "visits": 1,
+      "totalDurationSec": 8,
+      "durationSamples": 1
     }
   ],
   "eventWhatsappDispatches": {},

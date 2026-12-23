@@ -46,6 +46,7 @@ import { SafeImage } from '../components/SafeImage';
 import { WhatsAppTextarea } from '../components/admin/WhatsAppTextarea';
 import { auth, getFirebaseCurrentIdToken, signInWithGooglePopup } from '../firebase';
 import { getSessionToken, tribuApi } from '../utils/api';
+import { isStaticCloudMode } from '../utils/cloudFallback';
 import {
   canWriteToCloud,
   loadOperationalCloudState,
@@ -530,7 +531,7 @@ export function AdminPage({
     };
 
     const connect = () => {
-      if (closed) return;
+      if (closed || isStaticCloudMode()) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const token = getSessionToken() || '';

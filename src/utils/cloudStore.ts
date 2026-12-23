@@ -487,7 +487,8 @@ export async function uploadImageToCloudMedia(
   mimeType: string
 ): Promise<string> {
   const uid = assertCloudWriter();
-  const compressed = await compressImageForCloud(rawDataUrl, mimeType);
+  const normalizedDataUrl = normalizeImageInputDataUrl(rawDataUrl, mimeType);
+  const compressed = await compressImageForCloud(normalizedDataUrl, mimeType);
   const rand = Math.random().toString(36).slice(2, 8);
   const mediaId = sanitizeDocId(`img_${Date.now().toString(36)}_${rand}`, 'img');
   const safeFilename = (filename || 'imagen.jpg').trim().slice(0, 160) || 'imagen.jpg';
