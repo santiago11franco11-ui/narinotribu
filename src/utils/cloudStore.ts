@@ -121,7 +121,63 @@ async function runWithConcurrency<T>(
   await Promise.all(runners);
 }
 
-export async function loadCloudSiteState(): Promise<CloudSiteStateSnapshot> {
+const SITE_STATE_CACHE_KEY = 'narino_tribu_cloud_site_cache_v1';
+const SITE_STATE_CACHE_TTL_MS = 5 * 60 * 1000;
+const MEDIA_SESSION_CACHE_PREFIX = 'nt_media_v1_';
+
+let siteStateMemoryCache: { snapshot: CloudSiteStateSnapshot; cachedAt: number } | null = null;
+let inFlightSiteState: Promise<CloudSiteStateSnapshot> | null = null;
+
+function readSiteStateStorageCache(): { snapshot: CloudSiteStateSnapshot; cachedAt: number } | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(SITE_STATE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { snapshot?: CloudSiteStateSnapshot; cachedAt?: number };
+    if (!parsed || typeof parsed.cachedAt !== 'number' || !parsed.snapshot?.hasCloudData) {
+      return null;
+    }
+    return { snapshot: parsed.snapshot, cachedAt: parsed.cachedAt };
+  } catch {
+    return null;
+  }
+}
+
+function writeSiteStateStorageCache(snapshot: CloudSiteStateSnapshot): void {
+  if (!snapshot.hasCloudData) return;
+  const entry = { snapshot, cachedAt: Date.now() };
+  siteStateMemoryCache = entry;
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(SITE_STATE_CACHE_KEY, JSON.stringify(entry));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function invalidateCloudSiteStateCache(): void {
+  siteStateMemoryCache = null;
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(SITE_STATE_CACHE_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+export function readCachedCloudSiteState(): CloudSiteStateSnapshot | null {
+  if (siteStateMemoryCache?.snapshot.hasCloudData) return siteStateMemoryCache.snapshot;
+  const stored = readSiteStateStorageCache();
+  if (stored?.snapshot.hasCloudData) {
+    siteStateMemoryCache = stored;
+    return stored.snapshot;
+  }
+  return null;
+}
+
+export async function loadCloudSiteState(options?: {
+  forceRefresh?: boolean;
+}): Promise<CloudSiteStateSnapshot> {
   const empty: CloudSiteStateSnapshot = {
     hasCloudData: false,
     siteConfig: null,
@@ -133,7 +189,27 @@ export async function loadCloudSiteState(): Promise<CloudSiteStateSnapshot> {
     updatedAtBySection: {},
   };
 
-  try {
+  if (!options?.forceRefresh) {
+    if (
+      siteStateMemoryCache &&
+      siteStateMemoryCache.snapshot.hasCloudData &&
+      Date.now() - siteStateMemoryCache.cachedAt < SITE_STATE_CACHE_TTL_MS
+    ) {
+      return siteStateMemoryCache.snapshot;
+    }
+    const stored = readSiteStateStorageCache();
+    if (stored && Date.now() - stored.cachedAt < SITE_STATE_CACHE_TTL_MS) {
+      siteStateMemoryCache = stored;
+      return stored.snapshot;
+    }
+  }
+
+  if (inFlightSiteState) {
+    return inFlightSiteState;
+  }
+
+  const runFetch = (async (): Promise<CloudSiteStateSnapshot> => {
+    try {
     const [settingsSnap, expSnap, guidesSnap, prodSnap, postsSnap, revSnap] = await Promise.all([
       getDoc(doc(db, 'site_settings', 'main')).catch((err) => {
         try {
@@ -255,7 +331,7 @@ export async function loadCloudSiteState(): Promise<CloudSiteStateSnapshot> {
         reviews !== null
     );
 
-    return {
+    const snapshot: CloudSiteStateSnapshot = {
       hasCloudData,
       siteConfig,
       expeditions,
@@ -265,9 +341,22 @@ export async function loadCloudSiteState(): Promise<CloudSiteStateSnapshot> {
       reviews,
       updatedAtBySection,
     };
+
+    if (hasCloudData) {
+      writeSiteStateStorageCache(snapshot);
+      return snapshot;
+    }
+
+    return readCachedCloudSiteState() || empty;
   } catch {
-    return empty;
+    return readCachedCloudSiteState() || empty;
+  } finally {
+    inFlightSiteState = null;
   }
+  })();
+
+  inFlightSiteState = runFetch;
+  return runFetch;
 }
 
 export async function saveSiteConfigToCloud(
@@ -283,6 +372,7 @@ export async function saveSiteConfigToCloud(
   );
   try {
     await setDoc(doc(db, 'site_settings', 'main'), payload);
+    invalidateCloudSiteStateCache();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'site_settings/main');
   }
@@ -358,6 +448,7 @@ async function syncCollectionToCloud<T>(
       );
     }
   });
+  invalidateCloudSiteStateCache();
 }
 
 export async function syncExpeditionsToCloud(
@@ -524,6 +615,18 @@ export async function resolveCloudMediaUrl(url: string | null | undefined): Prom
   const cached = mediaCache.get(mediaId);
   if (cached) return cached;
 
+  if (typeof sessionStorage !== 'undefined') {
+    try {
+      const stored = sessionStorage.getItem(`${MEDIA_SESSION_CACHE_PREFIX}${mediaId}`);
+      if (stored && stored.startsWith('data:image/')) {
+        mediaCache.set(mediaId, stored);
+        return stored;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   const pending = inFlightMedia.get(mediaId);
   if (pending) return pending;
 
@@ -534,6 +637,13 @@ export async function resolveCloudMediaUrl(url: string | null | undefined): Prom
       const data = snap.data() as { dataUrl?: unknown };
       if (typeof data.dataUrl === 'string' && data.dataUrl.startsWith('data:image/')) {
         mediaCache.set(mediaId, data.dataUrl);
+        if (typeof sessionStorage !== 'undefined') {
+          try {
+            sessionStorage.setItem(`${MEDIA_SESSION_CACHE_PREFIX}${mediaId}`, data.dataUrl);
+          } catch {
+            // Ignore sessionStorage quota errors
+          }
+        }
         return data.dataUrl;
       }
       return null;

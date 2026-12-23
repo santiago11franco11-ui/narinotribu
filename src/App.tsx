@@ -49,6 +49,7 @@ import {
 } from './data/seedData';
 import { auth, onFirebaseAuthChange, signInWithGooglePopup, signOutFirebase } from './firebase';
 import { hasSessionToken, tribuApi } from './utils/api';
+import { isStaticCloudMode } from './utils/cloudFallback';
 import {
   canWriteToCloud,
   loadCloudSiteState,
@@ -301,7 +302,7 @@ export default function App() {
       try {
         const [localRes, cloudRes] = await Promise.all([
           tribuApi.bootstrap().catch(() => null),
-          loadCloudSiteState().catch(() => null),
+          isStaticCloudMode() ? Promise.resolve(null) : loadCloudSiteState().catch(() => null),
         ]);
         lastSyncRef.current = Date.now();
 

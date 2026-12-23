@@ -31,6 +31,7 @@ import {
   loadCloudSiteState,
   loadOperationalCloudState,
   loadUserProfileFromCloud,
+  readCachedCloudSiteState,
   recordAdminTombstoneInCloud,
   saveInquiryToCloud,
   saveOrderToCloud,
@@ -186,7 +187,7 @@ async function resolveUserAdminRole(email: string): Promise<{
 }
 
 async function loadMergedSiteState() {
-  const cloud = await loadCloudSiteState().catch(() => null);
+  const cloud = (await loadCloudSiteState().catch(() => null)) || readCachedCloudSiteState();
   const siteConfig: SiteConfig = {
     ...SEED_SITE_CONFIG,
     ...(cloud?.siteConfig || {}),

@@ -214,13 +214,60 @@ describe('cloudSyncHelpers — strict Firestore rules allowlist compliance', () 
     const g = buildGuidePayload(SEED_GUIDES[0], 0, VALID_UID, FAKE_TS);
     for (const k of Object.keys(g.payload)) assert.ok(guideAllowed.has(k), `Guide key: ${k}`);
 
-    const pr = buildProductPayload(SEED_PRODUCTS[0], 0, VALID_UID, FAKE_TS);
+    const pr = buildProductPayload(
+      {
+        id: 'prod-test-1',
+        slug: 'prod-test-1',
+        name: 'Producto de prueba',
+        category: 'Café y Territorio',
+        priceCOP: 35000,
+        origin: 'Nariño',
+        artisan: 'Comunidad',
+        description: 'Descripción de prueba',
+        variants: ['250g'],
+        stock: 10,
+        imageUrl: '/src/assets/images/shop_cafe_fique_1796165940307.jpg',
+      },
+      0,
+      VALID_UID,
+      FAKE_TS
+    );
     for (const k of Object.keys(pr.payload)) assert.ok(productAllowed.has(k), `Product key: ${k}`);
 
-    const po = buildPostPayload(SEED_POSTS[0], 0, VALID_UID, FAKE_TS);
+    const po = buildPostPayload(
+      {
+        id: 'post-test-1',
+        slug: 'post-test-1',
+        title: 'Publicación de prueba',
+        category: 'Crónica',
+        author: 'Nariño Tribu',
+        dateLabel: '04 Dic 2026',
+        readTime: '2 min',
+        excerpt: 'Resumen',
+        body: ['Párrafo de prueba'],
+        comments: [],
+      },
+      0,
+      VALID_UID,
+      FAKE_TS
+    );
     for (const k of Object.keys(po.payload)) assert.ok(postAllowed.has(k), `Post key: ${k}`);
 
-    const rv = buildReviewPayload(SEED_REVIEWS[0], 0, VALID_UID, FAKE_TS);
+    const rv = buildReviewPayload(
+      {
+        id: 'rev-test-1',
+        authorName: 'Caminante',
+        originCity: 'Pasto',
+        expeditionName: 'Volcán Cumbal',
+        rating: 5,
+        comment: 'Excelente experiencia en montaña.',
+        dateLabel: '04 Dic 2026',
+        featured: true,
+      },
+      0,
+      VALID_UID,
+      FAKE_TS
+    );
     for (const k of Object.keys(rv.payload)) assert.ok(reviewAllowed.has(k), `Review key: ${k}`);
   });
 });

@@ -7,8 +7,35 @@ import {
   rankMostTimeSpent,
   rankMostViewedPosts,
 } from './analyticsLogic';
-import { SEED_EXPEDITIONS, SEED_POSTS } from '../data/seedData';
-import type { AnalyticsDailyBucket, Order, Reservation } from '../types/tribu';
+import { SEED_EXPEDITIONS } from '../data/seedData';
+import type { AnalyticsDailyBucket, CommunityPost, Order, Reservation } from '../types/tribu';
+
+const TEST_POSTS: CommunityPost[] = [
+  {
+    id: 'post-test-1',
+    slug: 'post-test-1',
+    title: 'Crónica de prueba 1',
+    category: 'Crónica',
+    author: 'Nariño Tribu',
+    dateLabel: '04 Dic 2026',
+    readTime: '3 min',
+    excerpt: 'Resumen de prueba 1',
+    body: ['Contenido de prueba 1'],
+    comments: [],
+  },
+  {
+    id: 'post-test-2',
+    slug: 'post-test-2',
+    title: 'Crónica de prueba 2',
+    category: 'Crónica',
+    author: 'Nariño Tribu',
+    dateLabel: '15 Nov 2026',
+    readTime: '2 min',
+    excerpt: 'Resumen de prueba 2',
+    body: ['Contenido de prueba 2'],
+    comments: [],
+  },
+];
 
 const SAMPLE_BUCKETS: AnalyticsDailyBucket[] = [
   {
@@ -41,8 +68,8 @@ const SAMPLE_BUCKETS: AnalyticsDailyBucket[] = [
   {
     dateISO: '2026-12-04',
     entityType: 'post',
-    entityId: SEED_POSTS[0].id,
-    entityTitle: SEED_POSTS[0].title,
+    entityId: TEST_POSTS[0].id,
+    entityTitle: TEST_POSTS[0].title,
     visits: 22,
     totalDurationSec: 1320,
     durationSamples: 22,
@@ -50,8 +77,8 @@ const SAMPLE_BUCKETS: AnalyticsDailyBucket[] = [
   {
     dateISO: '2026-11-15',
     entityType: 'post',
-    entityId: SEED_POSTS[1].id,
-    entityTitle: SEED_POSTS[1].title,
+    entityId: TEST_POSTS[1].id,
+    entityTitle: TEST_POSTS[1].title,
     visits: 5,
     totalDurationSec: 200,
     durationSamples: 5,
@@ -219,13 +246,13 @@ test('buildAnalyticsRulerSeries aggregates Semana, Mes, Meses, Año, and Años a
 });
 
 test('rankMostViewedPosts and rankMostTimeSpent identify top post and top dwell-time entity', () => {
-  const topPosts = rankMostViewedPosts(SAMPLE_BUCKETS, SEED_POSTS, '2026-01-01', '2026-12-31');
-  assert.equal(topPosts[0].postId, SEED_POSTS[0].id);
+  const topPosts = rankMostViewedPosts(SAMPLE_BUCKETS, TEST_POSTS, '2026-01-01', '2026-12-31');
+  assert.equal(topPosts[0].postId, TEST_POSTS[0].id);
   assert.equal(topPosts[0].views, 22);
   assert.equal(topPosts[0].avgDurationSec, 60);
 
   const topDwell = rankMostTimeSpent(SAMPLE_BUCKETS, '2026-01-01', '2026-12-31', 'all');
-  assert.equal(topDwell[0].entityId, SEED_POSTS[0].id);
+  assert.equal(topDwell[0].entityId, TEST_POSTS[0].id);
   assert.equal(topDwell[0].totalDurationSec, 1320);
 
   const topExpeditionDwell = rankMostTimeSpent(SAMPLE_BUCKETS, '2026-01-01', '2026-12-31', 'expedition');

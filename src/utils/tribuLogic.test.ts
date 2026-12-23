@@ -49,10 +49,65 @@ import {
 import {
   SEED_EXPEDITIONS,
   SEED_GUIDES,
-  SEED_POSTS,
-  SEED_PRODUCTS,
   SEED_SITE_CONFIG,
 } from '../data/seedData';
+import type { CommunityPost, Product } from '../types/tribu';
+
+const FIXTURE_PRODUCTS: Product[] = [
+  {
+    id: 'prod-fixture-cafe',
+    slug: 'cafe-buesaco-altura',
+    name: 'Café de Buesaco',
+    category: 'Café y Territorio',
+    origin: 'Buesaco, Nariño',
+    artisan: 'Finca El Mirador',
+    priceCOP: 42000,
+    stock: 10,
+    variants: ['Grano 340g'],
+    imageUrl: '',
+    description: 'Café especial de altura cultivado en Nariño.',
+  },
+  {
+    id: 'prod-fixture-artesania',
+    slug: 'ruana-artesanal-pasto',
+    name: 'Ruana Artesanal',
+    category: 'Artesanía',
+    origin: 'Pasto, Nariño',
+    artisan: 'Tejidos Andinos',
+    priceCOP: 220000,
+    stock: 5,
+    variants: ['Única'],
+    imageUrl: '',
+    description: 'Artesanía tejida en lana de oveja.',
+  },
+];
+
+const FIXTURE_POSTS: CommunityPost[] = [
+  {
+    id: 'post-fixture-foro',
+    slug: 'preparacion-volcan-cumbal',
+    title: 'Preparación para Volcán Cumbal',
+    category: 'Foro',
+    author: 'Santiago Franco',
+    dateLabel: '10 Dic 2026',
+    readTime: '3 min',
+    excerpt: 'Consejos de aclimatación y equipo para alta montaña.',
+    body: ['Hidrátate bien antes de la salida.'],
+    comments: [],
+  },
+  {
+    id: 'post-fixture-cronica',
+    slug: 'cronica-cascada-refugio',
+    title: 'Crónica de Cascada del Refugio',
+    category: 'Crónica',
+    author: 'Sara Melo',
+    dateLabel: '12 Dic 2026',
+    readTime: '4 min',
+    excerpt: 'Relato de una jornada entre neblina y páramo.',
+    body: ['Caminamos entre frailejones desde el amanecer.'],
+    comments: [],
+  },
+];
 
 test('filterExpeditions filters by ecosystem, difficulty, and text query', () => {
   const paramo = filterExpeditions(SEED_EXPEDITIONS, {
@@ -61,7 +116,7 @@ test('filterExpeditions filters by ecosystem, difficulty, and text query', () =>
     query: '',
   });
   assert.equal(paramo.length, 1);
-  assert.equal(paramo[0].slug, 'sendero-frailejones-galeras');
+  assert.equal(paramo[0].slug, 'cascada-del-refugio-asz');
 
   const highDifficulty = filterExpeditions(SEED_EXPEDITIONS, {
     ecosystem: 'Todos',
@@ -73,21 +128,20 @@ test('filterExpeditions filters by ecosystem, difficulty, and text query', () =>
   const byQuery = filterExpeditions(SEED_EXPEDITIONS, {
     ecosystem: 'Todos',
     difficulty: 'Todas',
-    query: 'cocha',
+    query: 'cumbal',
   });
   assert.equal(byQuery.length, 1);
-  assert.equal(byQuery[0].ecosystem, 'Laguna');
+  assert.equal(byQuery[0].ecosystem, 'Volcán');
 });
 
 test('filterProducts, filterGuides, and filterPosts return accurate subsets', () => {
-  const coffee = filterProducts(SEED_PRODUCTS, { category: 'Café y Territorio', query: '' });
+  const coffee = filterProducts(FIXTURE_PRODUCTS, { category: 'Café y Territorio', query: '' });
   assert.equal(coffee.length, 1);
 
   const guides = filterGuides(SEED_GUIDES, { specialty: 'Aviturismo', query: '' });
-  assert.equal(guides.length, 1);
-  assert.equal(guides[0].name, 'Jairo Pantoja');
+  assert.ok(guides.some((g) => g.name === 'Santiago Franco'));
 
-  const forumPosts = filterPosts(SEED_POSTS, { category: 'Foro', query: '' });
+  const forumPosts = filterPosts(FIXTURE_POSTS, { category: 'Foro', query: '' });
   assert.equal(forumPosts.length, 1);
 });
 
@@ -101,37 +155,35 @@ test('fuzzy search tolerates missing accents, special characters, phonetic spell
     difficulty: 'Todas',
     query: 'volcan',
   });
-  assert.ok(volcanResults.length >= 1);
-  assert.equal(volcanResults[0].slug, 'cumbre-laguna-verde-azufral');
+  assert.ok(volcanResults.length >= 2);
+  assert.ok(normalizeSearchText(volcanResults[0].title).includes('volc'));
 
-  // Misspelled + Spanish phonetic ("bolkan asufrl" -> "Volcán Azufral")
+  // Misspelled + Spanish phonetic ("bolkan kumbal" -> "Volcán Cumbal")
   const phoneticResults = filterExpeditions(SEED_EXPEDITIONS, {
     ecosystem: 'Todos',
     difficulty: 'Todas',
-    query: 'bolkan asufrl',
+    query: 'bolkan kumbal',
   });
-  assert.equal(phoneticResults.length, 1);
-  assert.equal(phoneticResults[0].slug, 'cumbre-laguna-verde-azufral');
+  assert.ok(phoneticResults.some((e) => e.slug === 'volcan-cumbal-q8w'));
 
-  // Missing ñ, accent, and typo ("canon guaitra" -> "Cañón del Guáitara")
-  const canonResults = filterExpeditions(SEED_EXPEDITIONS, {
+  // Missing accent and phonetic typo ("kaskada refujio" -> "Cascada del Refugio")
+  const cascadeResults = filterExpeditions(SEED_EXPEDITIONS, {
     ecosystem: 'Todos',
     difficulty: 'Todas',
-    query: 'canon guaitra',
+    query: 'kaskada refujio',
   });
-  assert.equal(canonResults.length, 1);
-  assert.equal(canonResults[0].ecosystem, 'Cañón');
+  assert.ok(cascadeResults.some((e) => e.slug === 'cascada-del-refugio-asz'));
 
-  // Missing accent & typo in Tienda ("kafe narino", "artezania")
-  const cafeProducts = filterProducts(SEED_PRODUCTS, { category: 'Todos', query: 'kafe' });
+  // Missing accent & typo in Tienda ("kafe", "artezania")
+  const cafeProducts = filterProducts(FIXTURE_PRODUCTS, { category: 'Todos', query: 'kafe' });
   assert.ok(cafeProducts.some((p) => p.category === 'Café y Territorio'));
-  const craftProducts = filterProducts(SEED_PRODUCTS, { category: 'Todos', query: 'artezania' });
+  const craftProducts = filterProducts(FIXTURE_PRODUCTS, { category: 'Todos', query: 'artezania' });
   assert.ok(craftProducts.some((p) => p.category === 'Artesanía'));
 
-  // Missing accent & typo in Guías and Comunidad
+  // Missing accent & typo in Líderes de Expedición and Comunidad
   const photoGuides = filterGuides(SEED_GUIDES, { specialty: 'Todos', query: 'fotografa' });
   assert.ok(photoGuides.length >= 1);
-  const cronicaPosts = filterPosts(SEED_POSTS, { category: 'Todos', query: 'kronika' });
+  const cronicaPosts = filterPosts(FIXTURE_POSTS, { category: 'Todos', query: 'kronika' });
   assert.ok(cronicaPosts.some((p) => p.category === 'Crónica'));
 
   // Exact/closer match always scores higher than fuzzy typo match
@@ -1330,14 +1382,22 @@ test('guide multi-specialties normalize, deduplicate, and match filterGuides acc
   assert.ok(catalog.includes('Aviturismo'));
   assert.ok(catalog.includes('Botánica de Páramo'));
 
-  const bySecondSpec = filterGuides([multiGuide, SEED_GUIDES[1]], {
+  const secondGuide = {
+    ...SEED_GUIDES[1],
+    role: 'Líder de Expedición',
+    bio: 'Líder local especializado en aviturismo.',
+    specialty: 'Aviturismo',
+    specialties: ['Aviturismo'],
+    certifications: ['Aviturismo Comunitario'],
+  };
+  const bySecondSpec = filterGuides([multiGuide, secondGuide], {
     specialty: 'Botánica de Páramo',
     query: '',
   });
   assert.equal(bySecondSpec.length, 1);
   assert.equal(bySecondSpec[0].id, multiGuide.id);
 
-  const byText = filterGuides([multiGuide, SEED_GUIDES[1]], {
+  const byText = filterGuides([multiGuide, secondGuide], {
     specialty: 'Todos',
     query: 'auxilios',
   });
@@ -2400,12 +2460,12 @@ test('getPublicSalesExpeditions hides past events, sorts chronologically, and im
 
 test('resolveTerritoryContent fills defaults for legacy configs and sanitizeTerritoryPatch preserves all edited sections', () => {
   const legacy = resolveTerritoryContent(SEED_SITE_CONFIG.territory);
-  assert.equal(legacy.primaryCtaLabel, 'Líneas de acción');
+  assert.equal(legacy.primaryCtaLabel, 'Explorar pilares');
   assert.equal(legacy.secondaryCtaLabel, 'Formulario de donación');
   assert.equal(legacy.ecosystems.length, 2);
   assert.equal(legacy.principles.length, 4);
   assert.equal(legacy.donationPaymentCopyValue, '3162270717');
-  assert.equal(legacy.donationTypes.length, 4);
+  assert.equal(legacy.donationTypes.length, 6);
 
   const updated = sanitizeTerritoryPatch(SEED_SITE_CONFIG.territory, {
     eyebrow: '  Red Comunitaria · Nariño  ',

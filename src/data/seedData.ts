@@ -1,636 +1,818 @@
-import type { CommunityPost, Expedition, Guide, Product } from '../types/tribu';
+import type { CommunityPost, Expedition, Guide, Product, SiteConfig, UserReview } from '../types/tribu';
 
-export const IMAGES = {
-  heroCocha: '/src/assets/images/hero_cocha_expedition_1796165936072.jpg',
-  galerasParamo: '/src/assets/images/exp_galeras_paramo_1796165936958.jpg',
-  bosqueNiebla: '/src/assets/images/exp_bosque_niebla_1796165937937.jpg',
-  canyonGuaitara: '/src/assets/images/exp_canyon_guaitara_1796165939107.jpg',
-  ruanaAndina: '/src/assets/images/shop_ruana_andina_1796165940532.jpg',
-  cafeFique: '/src/assets/images/shop_cafe_fique_1796165940307.jpg',
-} as const;
-
+// Catalogo publico actual de Narino Tribu (sin datos personales ni credenciales).
+// Mantiene siempre la vista real incluso sin conexion o si Firestore alcanza su cuota diaria.
 export const SEED_EXPEDITIONS: Expedition[] = [
   {
-    id: 'exp-cocha-corota',
-    slug: 'travesia-laguna-la-cocha-corota',
-    title: 'Travesía Laguna de La Cocha e Isla La Corota',
-    subtitle: 'Amanecer en el humedal Ramsar donde nace la alta cuenca amazónica',
-    ecosystem: 'Laguna',
-    municipality: 'El Encano, Pasto',
-    altitudeMeters: 2760,
-    duration: '1 día · 8 horas',
-    difficulty: 'Baja',
-    dateISO: '2026-12-19',
-    dateLabel: '19 Dic 2026',
-    priceCOP: 165000,
-    totalSpots: 14,
-    availableSpots: 9,
-    mealEnabled: true,
-    mealOptions: ['Trucha a la plancha', 'Pollo campesino', 'Vegetariano local'],
-    guideId: 'guide-mateo',
-    guideName: 'Mateo Jojoa',
-    meetingPoint: 'Muelle El Puerto, El Encano · 06:00',
-    imageUrl: IMAGES.heroCocha,
-    featured: true,
-    description:
-      'Navegación silenciosa al alba hacia el Santuario de Flora Isla La Corota, recorrido por reservas privadas de bosque altoandino y fogón comunitario con guardianes del humedal. Una ruta diseñada para escuchar el agua y entender por qué Nariño nutre al Amazonas.',
-    includes: [
-      'Líder de expedición comunitario e intérprete ambiental local',
-      'Transporte lacustre en lancha certificada y chaleco',
-      'Desayuno campesino y almuerzo de trucha o menú vegetariano local',
-      'Seguro de asistencia en ruta y aporte directo a reserva comunitaria',
+    "mealOptions": [
+      "Estándar",
+      "Vegetariana",
+      "Vegana"
     ],
-    itinerary: [
-      { time: '06:00', activity: 'Encuentro en El Puerto y café caliente de bienvenida' },
-      { time: '06:45', activity: 'Navegación al amanecer hacia Isla La Corota' },
-      { time: '08:30', activity: 'Sendero de bosque altoandino y observación de colibríes' },
-      { time: '12:30', activity: 'Almuerzo comunitario y círculo de palabra con tejedoras' },
-      { time: '14:30', activity: 'Regreso al muelle y cierre de bitácora' },
+    "mealEnabled": false,
+    "itinerary": [
+      {
+        "activity": "Encuentro y salida hacia la ruta",
+        "time": "06:00"
+      },
+      {
+        "time": "14:00",
+        "activity": "Cierre y regreso"
+      }
     ],
+    "guideName": "Juandaventuras",
+    "minorMaxAge": 17,
+    "meetingPoint": "Plaza de Nariño, Pasto · 11:00PM",
+    "groupDiscountPercent": 0,
+    "groupDiscountTiers": [],
+    "guideId": "guide-3346884e",
+    "minorDiscountPercent": 0,
+    "groupDiscountMinSpots": null,
+    "description": "🌋 *ASCENSO AL VOLCÁN CHILES*\n\nConquista la montaña de la frontera Ecuador junto a *Nariño Tribu* \n*RNT: 299665*\n🤝 Asesores en ventas: *JuandAventuras y Explora Sin Fronteras*\n\n🏔️ *Cumbre:* 4.748 msnm\n\n💰 *Valor:* $150.000\n\n✅ *El tour incluye*\n🚍 Transporte ida y regreso\n👨‍🦯 Líder de expedición\n🍝Almuerzo\n⛑️ Primeros auxilios\n🏅Medalla\n\nLlevar comida para desayunar en la Cumbre. \n\n🕒 *Itinerario*\n\n📍 *Salida sábado desde Pasto:* 11:00 pm plaza Nariño\n\n📍 *Salida sábado desde Pasto:* 1:00 am recogida Ipiales puente Rumichaca\n\n📍 *Llegada al refugió chiles:*\n3:00 am\n\n🥾 *Inicio del ascenso:*\n3:30 am\n\n⏱️ *Tiempo estimado de caminata*\n• Subida: 3 a 4 horas\n• Bajada: 4 horas\n\n📍 *Hora aproximada de llegada a Pasto:*\n4:00 pm\n\n💳 *Reserva de cupo*\nAPLICA TÉRMINOS Y CONDICIONES\n\n⚠️ *Política de cancelación*\n\nSi no puedes asistir debes informar *mínimo con una semana de anticipación para intentar vender su cupo*\n\n🌋 *Vive una experiencia única visitando la montaña más alta de Nariño.*",
+    "altitudeMeters": 4748,
+    "municipality": "Frontera, Nariño -Ecuador",
+    "totalSpots": 20,
+    "isPromo": true,
+    "departures": [
+      {
+        "id": "dep-new-mxk0xhv1",
+        "dateISO": "2027-01-17",
+        "dateLabel": "17 Ene 2027",
+        "totalSpots": 20,
+        "availableSpots": 20
+      }
+    ],
+    "ecosystem": "Volcán",
+    "dateLabel": "17 Ene 2027",
+    "subtitle": "Ruta de ecoturismo comunitario en Nariño",
+    "duration": "1 día · 8 horas",
+    "includes": [
+      "Líder de expedición local certificado",
+      "Seguro de asistencia en ruta",
+      "Aporte comunitario"
+    ],
+    "difficulty": "Media",
+    "dateISO": "2027-01-17",
+    "availableSpots": 20,
+    "id": "exp-b50e75b5",
+    "featured": true,
+    "slug": "volcan-chiles-5y4",
+    "priceCOP": 150000,
+    "imageUrl": "tribu-media://img_mxk0zzz9_0xm311",
+    "title": "Volcan Chiles"
   },
   {
-    id: 'exp-galeras-paramo',
-    slug: 'sendero-frailejones-galeras',
-    title: 'Sendero de los Frailejones · Circunvalar Galeras',
-    subtitle: 'Caminata de alta montaña entre páramo vivo, niebla y memoria volcánica',
-    ecosystem: 'Páramo',
-    municipality: 'Pasto · Yacuanquer',
-    altitudeMeters: 3580,
-    duration: '1 día · 9 horas',
-    difficulty: 'Alta',
-    dateISO: '2026-12-26',
-    dateLabel: '26 Dic 2026',
-    priceCOP: 195000,
-    totalSpots: 12,
-    availableSpots: 7,
-    mealEnabled: false,
-    mealOptions: [],
-    guideId: 'guide-valeria',
-    guideName: 'Valeria Coral',
-    meetingPoint: 'Plaza de Nariño, Pasto · 05:30',
-    imageUrl: IMAGES.galerasParamo,
-    featured: true,
-    description:
-      'Ascenso progresivo por senderos habilitados en la zona amortiguadora del Santuario de Flora y Fauna Galeras. Aprenderemos sobre la hidrología del frailejón, geología andina y técnicas de senderismo de bajo impacto.',
-    includes: [
-      'Transporte ida y regreso desde Pasto en vehículo 4x4',
-      'Acompañamiento de líder de expedición de alta montaña certificado',
-      'Refrigerio energético andino (quinua, panela, fruta local)',
-      'Póliza de viaje y contribución a monitoreo de páramo',
+    "guideName": "Luis Guerrero",
+    "itinerary": [
+      {
+        "activity": "Encuentro y salida hacia la ruta",
+        "time": "06:00"
+      },
+      {
+        "activity": "Cierre y regreso",
+        "time": "14:00"
+      }
     ],
-    itinerary: [
-      { time: '05:30', activity: 'Salida desde Pasto hacia la vertiente sur del Galeras' },
-      { time: '07:00', activity: 'Aclimatación e inicio del ascenso por bosque de niebla' },
-      { time: '10:15', activity: 'Llegada al mirador de frailejones (3.580 m s.n.m.)' },
-      { time: '12:45', activity: 'Descenso controlado y almuerzo caliente en vereda local' },
-      { time: '15:30', activity: 'Retorno a Pasto' },
+    "availableSpots": 30,
+    "minorDiscountPercent": 20,
+    "description": "Recorrido acompañado por líderes de expedición locales de Nariño.",
+    "groupDiscountPercent": 0,
+    "mealEnabled": false,
+    "minorMaxAge": 17,
+    "mealOptions": [
+      "Estándar",
+      "Vegetariana",
+      "Vegana"
     ],
+    "meetingPoint": "Plaza de Nariño, Pasto · 09:00PM",
+    "guideId": "guide-mateo",
+    "totalSpots": 30,
+    "groupDiscountMinSpots": null,
+    "departures": [
+      {
+        "id": "dep-new-1",
+        "dateISO": "2026-12-20",
+        "dateLabel": "20 Dic 2026",
+        "totalSpots": 30,
+        "availableSpots": 30
+      }
+    ],
+    "altitudeMeters": 4750,
+    "dateISO": "2026-12-20",
+    "ecosystem": "Volcán",
+    "dateLabel": "20 Dic 2026",
+    "difficulty": "Baja",
+    "isPromo": false,
+    "subtitle": "Ruta de ecoturismo comunitario en Nariño",
+    "duration": "1 día · 8 horas",
+    "includes": [
+      "Líder de expedición local certificado",
+      "Seguro de asistencia en ruta",
+      "Aporte comunitario"
+    ],
+    "municipality": "Cayambe-Ecuador",
+    "groupDiscountTiers": [],
+    "id": "exp-bb5d36f6",
+    "featured": false,
+    "priceCOP": 300000,
+    "imageUrl": "tribu-media://img_mxk0uc2a_ujchx8",
+    "slug": "nevado-cayambe-hag",
+    "title": "Nevado Cayambe"
   },
   {
-    id: 'exp-rio-nambi',
-    slug: 'inmersion-bosque-niebla-nambi',
-    title: 'Inmersión Bosque de Niebla · Piedemonte Costero',
-    subtitle: 'Aviturismo, cascadas cristalinas y biodiversidad del Chocó biogeográfico nariñense',
-    ecosystem: 'Bosque de Niebla',
-    municipality: 'Barbacoas · Altaquer',
-    altitudeMeters: 1420,
-    duration: '2 días · 1 noche',
-    difficulty: 'Media',
-    dateISO: '2027-01-09',
-    dateLabel: '09–10 Ene 2027',
-    priceCOP: 380000,
-    totalSpots: 10,
-    availableSpots: 6,
-    mealEnabled: true,
-    mealOptions: ['Menú huerta local', 'Vegetariana', 'Vegana'],
-    guideId: 'guide-jairo',
-    guideName: 'Jairo Pantoja',
-    meetingPoint: 'Terminal de Pasto · 05:00',
-    imageUrl: IMAGES.bosqueNiebla,
-    featured: true,
-    description:
-      'Expedición de dos días por uno de los puntos de mayor endemismo de aves y anfibios de Colombia. Caminatas entre helechos arbóreos, baño en quebradas de agua pura y hospedaje en cabaña comunitaria de conservación.',
-    includes: [
-      'Alojamiento 1 noche en cabaña comunitaria de la reserva',
-      'Alimentación completa con ingredientes de huerta local',
-      'Dos jornadas de aviturismo acompañado con binoculares compartidos',
-      'Seguro de expedición y entrada a reserva natural',
+    "isPromo": false,
+    "departures": [
+      {
+        "id": "dep-new-1",
+        "dateISO": "2026-02-14",
+        "dateLabel": "14 Feb 2026",
+        "totalSpots": 14,
+        "availableSpots": 14
+      }
     ],
-    itinerary: [
-      { time: 'Día 1 · 05:00', activity: 'Viaje hacia el piedemonte andino-pacífico' },
-      { time: 'Día 1 · 10:30', activity: 'Caminata de interpretación de orquídeas y cascadas' },
-      { time: 'Día 1 · 19:00', activity: 'Recorrido nocturno de escucha de anfibios' },
-      { time: 'Día 2 · 05:45', activity: 'Avistamiento de tángaras y colibríes al alba' },
-      { time: 'Día 2 · 15:00', activity: 'Regreso hacia Pasto' },
+    "totalSpots": 14,
+    "description": "🏞️ *CAMINATA CASCADAS DE GENOY*\n🌿 ¡Vive una nueva aventura con Nariño Tribu Pasto! \n\n📍 *Destinos:*\n• Cascada Aguada 💦\n• Refugio 🌳\n\n💰 *VALOR POR PERSONA*\n$10.000\n\n📍 *PUNTO DE ENCUENTRO:*\nRumipamba \n⏰ Hora: 7:45 a. m.\n\n🎒 *¿QUÉ INCLUYE?*\n✅ Registro fotográfico \n✅ Líder de expedición\n✅ Primeros auxilios\n\n🥾 *¿QUÉ DEBES LLEVAR?*\n🔹 Ropa para mojarse\n🔹 Botas con buen agarre\n🔹 Desayuno\n🔹 Snacks\n🔹 Buena hidratación\n\n🚌 *TRANSPORTE:*\nAparte del valor de la caminata, debes llevar:\n• $2.700 para la ruta de ida.\n• $2.700 para la ruta de regreso.\n\n⏱️ *ITINERARIO*\n• Inicio de caminata: 9:00 a. m.\n• Tiempo de ida: 2 horas.\n• Tiempo de regreso: 3 horas.\n\n💳 *RESERVA DE CUPO*\nRealiza el pago total por Nequi:\n\n📲 3162270717\n👤 Luis Guerrero\n\nUna vez realizado el pago, envíanos el soporte junto con tus nombres y apellidos completos.\n\n🌄 ¡Prepárate para disfrutar de la naturaleza, las cascadas y una nueva aventura con Nariño Tribu!\n\n*¡Nos vemos en la montaña!* 🏔️",
+    "difficulty": "Baja",
+    "mealOptions": [
+      "Estándar",
+      "Vegetariana",
+      "Vegana"
     ],
+    "minorMaxAge": 17,
+    "ecosystem": "Páramo",
+    "dateLabel": "14 Feb 2026",
+    "mealEnabled": false,
+    "meetingPoint": "Plaza de Nariño, Pasto · 06:00",
+    "altitudeMeters": 3100,
+    "dateISO": "2026-02-14",
+    "guideId": "guide-mateo",
+    "groupDiscountPercent": 0,
+    "groupDiscountTiers": [],
+    "groupDiscountMinSpots": null,
+    "municipality": "Pasto, Nariño",
+    "minorDiscountPercent": 0,
+    "guideName": "Luis Guerrero",
+    "itinerary": [
+      {
+        "time": "06:00",
+        "activity": "Encuentro y salida hacia la ruta"
+      },
+      {
+        "time": "14:00",
+        "activity": "Cierre y regreso"
+      }
+    ],
+    "subtitle": "Ruta de ecoturismo comunitario en Nariño",
+    "includes": [
+      "Líder de expedición local certificado",
+      "Seguro de asistencia en ruta",
+      "Aporte comunitario"
+    ],
+    "duration": "1 día · 8 horas",
+    "availableSpots": 14,
+    "id": "exp-5fcbc055",
+    "title": "Cascada del Refugio",
+    "imageUrl": "tribu-media://img_mxie6t3a_9q2iqn",
+    "slug": "cascada-del-refugio-asz",
+    "priceCOP": 10000,
+    "featured": false
   },
   {
-    id: 'exp-canon-guaitara',
-    slug: 'ruta-terrazas-canon-guaitara',
-    title: 'Ruta de las Terrazas · Cañón del Guáitara',
-    subtitle: 'Paisaje cafetero, miradores volcánicos y cocina tradicional del sur',
-    ecosystem: 'Cañón',
-    municipality: 'Consacá · Sandoná',
-    altitudeMeters: 1890,
-    duration: '1 día · 10 horas',
-    difficulty: 'Media',
-    dateISO: '2027-01-16',
-    dateLabel: '16 Ene 2027',
-    priceCOP: 175000,
-    totalSpots: 16,
-    availableSpots: 11,
-    mealEnabled: true,
-    mealOptions: ['Almuerzo tradicional', 'Vegetariano', 'Sin carnes rojas'],
-    guideId: 'guide-carmen',
-    guideName: 'Carmen Bastidas',
-    meetingPoint: 'Parque Infantil, Pasto · 06:30',
-    imageUrl: IMAGES.canyonGuaitara,
-    description:
-      'Recorrido por caminos reales que bordean el imponente Cañón del Guáitara, visitando fincas cafeteras familiares y talleres de tejido en paja toquilla en Sandoná.',
-    includes: [
-      'Transporte rural privado y acompañamiento cultural',
-      'Cata de café de altura nariñense en finca agroecológica',
-      'Taller demostrativo con maestras tejedoras de iraca',
-      'Almuerzo tradicional y seguro de asistencia',
+    "totalSpots": 20,
+    "departures": [
+      {
+        "id": "dep-new-mxibanga",
+        "dateISO": "2027-01-17",
+        "dateLabel": "17 Ene 2027",
+        "totalSpots": 20,
+        "availableSpots": 20
+      }
     ],
-    itinerary: [
-      { time: '06:30', activity: 'Salida por la circunvalar al Galeras hacia Consacá' },
-      { time: '08:30', activity: 'Caminata por sendero de miradores del Cañón del Guáitara' },
-      { time: '11:30', activity: 'Experiencia de beneficio y cata de café de origen' },
-      { time: '14:00', activity: 'Visita a taller artesanal en Sandoná y regreso' },
+    "isPromo": false,
+    "altitudeMeters": 4640,
+    "municipality": "Imbabura, Ecuador",
+    "groupDiscountMinSpots": 8,
+    "difficulty": "Alta",
+    "dateISO": "2027-01-17",
+    "includes": [
+      "Líder de expedición local certificado",
+      "Seguro de asistencia en ruta",
+      "Aporte comunitario"
     ],
+    "duration": "1 día · 8 horas",
+    "dateLabel": "17 Ene 2027",
+    "subtitle": "Ruta de ecoturismo comunitario en Nariño",
+    "ecosystem": "Volcán",
+    "minorDiscountPercent": 0,
+    "guideId": "guide-mateo",
+    "meetingPoint": "Plaza de Nariño, Pasto · 06:00",
+    "availableSpots": 20,
+    "mealOptions": [
+      "Estándar",
+      "Vegetariana",
+      "Vegana"
+    ],
+    "mealEnabled": false,
+    "minorMaxAge": 17,
+    "guideName": "Luis Guerrero",
+    "itinerary": [
+      {
+        "time": "06:00",
+        "activity": "Encuentro y salida hacia la ruta"
+      },
+      {
+        "time": "14:00",
+        "activity": "Cierre y regreso"
+      }
+    ],
+    "description": "🔥🏔️ *¡ASCENSO AL VOLCÁN IMBABURA – ECUADOR! 🇪🇨*🌋🥾\nNARIÑO TRIBU \nRNT:299665\n\n📅 *Domingo 22 de Noviembre*\n💰 *Valor por persona: $180.000*\n\n✨ *¿QUÉ INCLUYE?*\n✅ Transporte ida y regreso\n✅ Coordinador de viaje\n✅ Líder de expedición a cumbre\n✅ Almuerzo\n✅ Primeros auxilios\n✅ Medalla de participación 🏅\n\n🚌 *SALIDA DESDE PASTO:*\n📅 Sábado\n⏰ 7:00 p. m.\n\n🥪 *DESAYUNO:* Cada participante debe llevar su propio desayuno: sándwich, fruta y bebida caliente. *Evita llevar comida pesada.*\n\n🏔️ *¿CÓMO SERÁ LA AVENTURA?*\n\nLlegaremos a *Ibarra aproximadamente a las 3:30 a. m.* y continuaremos hasta el punto donde nos dejará el transporte.\n\n🌙 Desde allí iniciaremos una *caminata nocturna de aproximadamente 5 horas* hasta alcanzar la primera cumbre.\n⛰️ \n\n📸 Tendremos aproximadamente *20 minutos en la cumbre* para disfrutar, tomar fotografías y vivir este gran momento. Luego iniciaremos el descenso hasta el vehículo, tendremos nuestro almuerzo y emprenderemos el regreso a Pasto. 🇨🇴\n\n⚠️ *NIVEL DE DIFICULTAD:* 4/5\n🥾 Aventura de *media montaña*\n👤 *Apto para mayores de 15 años.*\n\n🎒 *EQUIPO OBLIGATORIO:*\n• Ropa de montaña (3 capas)\n• Bloqueador solar\n• Hidratación\n• Botas con buen agarre\n• Gorra\n• Impermeable\nOpcional:\nCasado y palo trekking. \n\n📲 *Nequi o DaviPlata:*\n*316 227 0717 – Luis Guerrero*\n\n📩 Envíanos el *soporte del pago + nombres y apellidos* para realizar tu registro.\n\n🌋 *¡ÚNETE A ESTA AVENTURA Y CONQUISTA EL VOLCÁN IMBABURA!*\n💪🏔️ *Nivel 4 de 5. ¿Estás listo para el reto?*🔥",
+    "groupDiscountTiers": [
+      {
+        "percent": 3,
+        "minSpots": 8
+      }
+    ],
+    "groupDiscountPercent": 3,
+    "id": "exp-3a7d5c58",
+    "priceCOP": 190000,
+    "imageUrl": "tribu-media://img_mxibbw5o_vdae1x",
+    "featured": true,
+    "title": "Volcán Imbabura",
+    "slug": "imbabura-tu2"
   },
   {
-    id: 'exp-volcan-azufral',
-    slug: 'cumbre-laguna-verde-azufral',
-    title: 'Laguna Verde · Volcán Azufral',
-    subtitle: 'Travesía al cráter esmeralda entre vientos de altura y flora de páramo',
-    ecosystem: 'Volcán',
-    municipality: 'Túquerres',
-    altitudeMeters: 4070,
-    duration: '1 día · 10 horas',
-    difficulty: 'Alta',
-    dateISO: '2027-01-23',
-    dateLabel: '23 Ene 2027',
-    priceCOP: 210000,
-    totalSpots: 12,
-    availableSpots: 5,
-    mealEnabled: true,
-    mealOptions: ['Sancocho campesino', 'Trucha', 'Vegetariano'],
-    guideId: 'guide-valeria',
-    guideName: 'Valeria Coral',
-    meetingPoint: 'Parque Bolívar, Túquerres · 06:30',
-    imageUrl: IMAGES.galerasParamo,
-    description:
-      'Caminata exigente hasta el borde del cráter del volcán Azufral para contemplar la Laguna Verde a más de 4.000 metros sobre el nivel del mar, acompañada por líderes de expedición locales de la sabana de Túquerres.',
-    includes: [
-      'Ingreso regulado a la reserva del Volcán Azufral',
-      'Líder de expedición en alta montaña y monitoreo de aclimatación',
-      'Bebida caliente aromática de montaña y almuerzo en Túquerres',
-      'Seguro de expedición y bastones de préstamo bajo reserva',
+    "dateISO": "2027-01-02",
+    "meetingPoint": "Parque Rumipamba, Pasto · 07:00",
+    "isPromo": false,
+    "groupDiscountMinSpots": null,
+    "availableSpots": 30,
+    "ecosystem": "Cañón",
+    "dateLabel": "02 Ene 2027",
+    "groupDiscountTiers": [],
+    "minorMaxAge": 17,
+    "difficulty": "Baja",
+    "mealEnabled": false,
+    "municipality": "Nariño, Nariño",
+    "mealOptions": [
+      "Estándar",
+      "Vegetariana",
+      "Vegana"
     ],
-    itinerary: [
-      { time: '06:30', activity: 'Encuentro en Túquerres y traslado hasta El Espino' },
-      { time: '07:45', activity: 'Inicio de ascenso hacia el mirador del cráter' },
-      { time: '10:30', activity: 'Contemplación de la Laguna Verde y lectura del paisaje' },
-      { time: '13:30', activity: 'Descenso y almuerzo comunitario' },
+    "subtitle": "Cascada Esperanza en Nariño",
+    "minorDiscountPercent": 25,
+    "includes": [
+      "Líder de expedición local certificado",
+      "Seguro de asistencia en ruta",
+      "Aporte comunitario"
     ],
+    "duration": "1 día · 8 horas",
+    "itinerary": [
+      {
+        "time": "06:00",
+        "activity": "Encuentro y salida hacia la ruta"
+      },
+      {
+        "activity": "Cierre y regreso",
+        "time": "14:00"
+      }
+    ],
+    "guideName": "Cristian Paz",
+    "departures": [
+      {
+        "id": "dep-new-1",
+        "dateISO": "2027-01-02",
+        "dateLabel": "02 Ene 2027",
+        "totalSpots": 30,
+        "availableSpots": 30
+      }
+    ],
+    "groupDiscountPercent": 0,
+    "mediaGallery": [
+      {
+        "kind": "social",
+        "id": "media-mxibajw2-5qie",
+        "url": "https://www.tiktok.com/@explorasinfronteras/video/7572952011394600200",
+        "title": "Cascada la esperanza"
+      }
+    ],
+    "totalSpots": 30,
+    "altitudeMeters": 2500,
+    "guideId": "guide-carmen",
+    "description": "La salida a la Cascada La Esperanza ubicada en Nariño, con una caminata de aproximadamente 2 horas desde Genoy. Es un recorrido muy sencillo y apto para personas desde los 9 años en adelante.\n\nAl final del trayecto es necesario ingresar por un pequeño tramo del río para llegar a la cascada. No representa ningún peligro, únicamente deberán mojarse los pies. 💦\n\n✅ Recomendaciones:\n* Llevar alimentación tipo almuerzo.\n* Ropa de cambio (si desean ingresar a la cascada).\n* Toalla.\n* Botas de buen agarre o calzado adecuado para caminata.\n\n📍 Punto de encuentro: Rumipamba.\n🕖 Hora de salida: 7:00 a.m.\n\n💰 Aporte Acompañamiento: $20.000 adultos\n$15.000 niños\n✅ Importante:\nEnvía tu comprobante de pago junto con tu nombre para confirmar tu asistencia.\n\n🚐llevar para Transporte:\n* Ida: $2.800 por persona.\n* Regreso: $2.800 por persona.\n\n¡Los esperamos para disfrutar de una excelente experiencia en la naturaleza! 🌿🏞️",
+    "id": "exp-8e752172",
+    "priceCOP": 20000,
+    "imageUrl": "tribu-media://img_mxia8824_90cubv",
+    "featured": false,
+    "title": "Cascada la Esperanza",
+    "slug": "cascada-la-esperanza-ndx"
   },
+  {
+    "groupDiscountTiers": [],
+    "meetingPoint": "Plaza de Nariño, Pasto · 06:00",
+    "altitudeMeters": 5100,
+    "dateISO": "2027-01-24",
+    "guideName": "Cristian Paz",
+    "itinerary": [
+      {
+        "activity": "Encuentro y salida hacia la ruta",
+        "time": "06:00"
+      },
+      {
+        "time": "14:00",
+        "activity": "Cierre y regreso"
+      }
+    ],
+    "totalSpots": 20,
+    "departures": [
+      {
+        "id": "dep-new-1",
+        "dateISO": "2027-01-24",
+        "dateLabel": "24 Ene 2027",
+        "totalSpots": 20,
+        "availableSpots": 20
+      }
+    ],
+    "isPromo": true,
+    "difficulty": "Baja",
+    "dateLabel": "24 Ene 2027",
+    "availableSpots": 20,
+    "ecosystem": "Volcán",
+    "mealEnabled": false,
+    "duration": "1 día · 8 horas",
+    "includes": [
+      "Líder de expedición local certificado",
+      "Seguro de asistencia en ruta",
+      "Aporte comunitario"
+    ],
+    "minorMaxAge": 17,
+    "subtitle": "Ruta de ecoturismo comunitario en Nariño",
+    "groupDiscountPercent": 0,
+    "mealOptions": [
+      "Estándar",
+      "Vegetariana",
+      "Vegana"
+    ],
+    "municipality": "Quito-Ecuador",
+    "minorDiscountPercent": 0,
+    "guideId": "guide-carmen",
+    "description": "🌋 ¡CONQUISTA EL VOLCÁN COTOPAXI CON NARIÑO TRAVELS! \n💰 VALOR: PROMO ❤‍🔥\n• $270.000 desde Pasto\n✅ Importante:\nEnvía tu comprobante de pago junto con tu nombre para confirmar tu asistencia.\n✅ INCLUYE:\n• Transporte ida y regreso\n• Líderes de expedición autorizados\n• Desayuno y almuerzo\n• Ingresos autorizados\n• Asistencia médica\n• Registro fotográfico 📸\n🔥 ¡Llegó el día de la gran aventura! Vive la majestuosidad del Parque Nacional Cotopaxi en Ecuador. Un reto de altura para verdaderos aventureros. 💪\n📅 Fecha (cupos limitados)\n🗓️ 22 de Noviembre\n📍 PUNTOS DE ENCUENTRO (Cámara de comercio)\n• Pasto: 09:00 PM\n• Ipiales / Rumichaca: 11:45 PM (Puente Internacional de Rumichaca)\n🗺️ RUTA HACIA LAS NUBES\nAscenso progresivo explorando la biodiversidad andina:\n• Laguna de Limpio pungo (3.892 msnm) 🕊️\n• Refugio José Rivas (4.864 msnm) 🏠\n• Glaciares del Cotopaxi (5.100 msnm) ❄️\n⏱️ Caminata: 4 horas (ida y regreso)\n🎒 ¿QUÉ LLEVAR?\n✔️ Bloqueador solar y gafas oscuras (obligatorias)\n✔️ Ropa abrigada por capas (gorro, bufanda y guantes)\n✔️ Botas de montaña o de caucho (llevar doble media)\n✔️ Impermeable\n✔️ Muda completa de ropa (incluyendo zapatos)\n✔️ Bastón de trekking o apoyo\n✔️ Hidratación, snacks y bebida caliente ☕\n✔️ Dinero en dólares para gastos personales (Recuerdos) \n\n⚠️ RECOMENDACIONES\n• Puntualidad\n• Llevar cobija para el viaje, almohada de cuello\n• Excelente actitud 🙌\n\n❗ IMPORTANTE:\nNo hay devolución del dinero una vez realizada la reserva, debido a pagos anticipados en Ecuador.\n\n🔥 ¡Cupos limitados! Asegura el tuyo y vive esta experiencia única.",
+    "groupDiscountMinSpots": null,
+    "id": "exp-c44bf98e",
+    "title": "Visita Nevado Cotopaxi",
+    "featured": false,
+    "slug": "visita-nevado-cotopaxi-3us",
+    "imageUrl": "tribu-media://img_mxi1l5eg_xhzaix",
+    "priceCOP": 270000
+  },
+  {
+    "mealOptions": [
+      "Estándar",
+      "Vegetariana",
+      "Vegana"
+    ],
+    "mealEnabled": false,
+    "itinerary": [
+      {
+        "activity": "Encuentro Rumipamba",
+        "time": "08:00AM"
+      },
+      {
+        "time": "02:00PM",
+        "activity": "Cierre"
+      }
+    ],
+    "guideName": "Luis Guerrero",
+    "minorMaxAge": 17,
+    "meetingPoint": "Plaza de Nariño, Pasto · 06:00",
+    "groupDiscountPercent": 13,
+    "groupDiscountTiers": [
+      {
+        "percent": 13,
+        "minSpots": 6
+      },
+      {
+        "minSpots": 11,
+        "percent": 19
+      }
+    ],
+    "guideId": "guide-mateo",
+    "minorDiscountPercent": 0,
+    "groupDiscountMinSpots": 6,
+    "description": "La actividad de Torrentismo es apta para personas desde los 9 años en adelante. No necesitas tener experiencia previa, ya que nosotros te brindaremos toda la capacitación necesaria antes de realizar el descenso, con instructor certificado.\n\n💦 *Descenso: Cascada de 50 metros en Genoy.*\n\n💰 *Valor: $100.000 por persona actividad.*\n\nLa promo de $150mil si bajas 2 cascadas diferentes 🤩\n\nLos videos y fotos que tomamos te los obsequiados 🧗🏻‍♀️🧗🏼‍♂️\n\n📹📸🏞️ Si desea video especial con la gopro de  su trayecto que vaya una persona \nalado suyo grabando tiene un valor de$30.000\n\n🚐 Transporte:\nCada participante debe cubrir su transporte en bus urbano (valor del pasaje $2.800 por trayecto), además de llevar hidratación y un refrigerio.\n\n✅ Importante:\nEnvía tu comprobante de pago junto con tu nombre para confirmar tu asistencia.\n\n📍 Punto de encuentro: Rumipamba\n🕗 Hora: 7:45 a.m. (salida 8:00 a.m.)\n\n🎒 Recomendaciones:\n* Llevar dinero para el bus\n* Zapatos con buen agarre\n* Ropa que se pueda mojar (de secado rápido y que cubra brazos y piernas)\n* Si quieres salir mejor en las fotos 📸 usa *colores vivos*\n* Llevar algo de comida\n* Ropa de cambio\n\n¡Anímate a vivir esta gran aventura! 😎🌿",
+    "altitudeMeters": 2900,
+    "municipality": "Pasto, Nariño",
+    "totalSpots": 14,
+    "isPromo": false,
+    "departures": [
+      {
+        "id": "dep-new-1",
+        "dateISO": "2027-01-17",
+        "dateLabel": "17 Ene 2027",
+        "totalSpots": 14,
+        "availableSpots": 14
+      }
+    ],
+    "ecosystem": "Cañón",
+    "dateLabel": "17 Ene 2027",
+    "mediaGallery": [
+      {
+        "title": "Cascada Castillo Loma",
+        "url": "https://www.tiktok.com/@explorasinfronteras/video/7545568793620172037",
+        "kind": "social",
+        "id": "media-mxhztqsi-2pmc"
+      }
+    ],
+    "subtitle": "Deporte Extremo",
+    "duration": "1 día · 8 horas",
+    "includes": [
+      "Líder de expedición local",
+      "Aquiler de equipos",
+      "Instructor certificado"
+    ],
+    "difficulty": "Baja",
+    "dateISO": "2027-01-17",
+    "availableSpots": 14,
+    "id": "exp-1e688b2c",
+    "featured": true,
+    "imageUrl": "tribu-media://img_mxhzq996_rmuhtl",
+    "priceCOP": 100000,
+    "slug": "torrentismo-nxh",
+    "title": "Torrentismo"
+  },
+  {
+    "itinerary": [
+      {
+        "activity": "Encuentro plaza de Nariño",
+        "time": "07:00PM SABADO"
+      },
+      {
+        "activity": "Desayuno",
+        "time": "12:00AM"
+      },
+      {
+        "time": "1:00AM DOMINGO",
+        "activity": "Inicio de caminata"
+      },
+      {
+        "activity": "4 a 5 horas hasta la cumbre",
+        "time": "Tiempo estimado de caminata"
+      },
+      {
+        "activity": "llegada a Cumbre",
+        "time": "06:00AM"
+      },
+      {
+        "activity": "Almuerzo",
+        "time": "12:00PM"
+      },
+      {
+        "activity": "Retorno",
+        "time": "2:00PM"
+      },
+      {
+        "activity": "Llegada a Pasto",
+        "time": "6:00PM"
+      }
+    ],
+    "guideName": "Luis Guerrero",
+    "description": "🌋 *ASCENSO AL VOLCÁN CUMBAL*\n\nNARIÑO TRIBU\n🗂️ *RNT: 299665*\n🤝 Asesores en ventas: *JuandAventuras y Explora Sin Fronteras*\n\n🏔️ *Cumbre Chay:* 4.764 msnm\n\n💰 *Valor:* $150.000\n✅ Importante:\nEnvía tu comprobante de pago junto con tu nombre para confirmar tu asistencia.\n\n✅ *El tour incluye*\n\n🚍 Transporte ida y regreso\n🥞 Desayuno\n🍲 Almuerzo\n👨‍🦯 Líder de expedición\n⛑️ Primeros auxilios\n\n🕒 *Itinerario*\n\n📍 *Salida desde Pasto:* Sabado  7:00 pm plaza carnaval\n\n📍 *Llegada a Cumbal:*\n12:00 am – Desayuno\n\n🥾 *Inicio del ascenso:*\n1:00 am\n\n⏱️ *Tiempo estimado de caminata*\n• Subida: 5 horas\n• Bajada: 4 horas\n\n🍲 *Almuerzo:*\n2:00 pm en la cabaña\n\n📍 *Hora aproximada de llegada a Pasto:*\n6:00 pm\n\nEl valor total debe estar cancelado *5 días antes del evento* (puedes realizar abonos).\n\n⚠️ *Política de cancelación*\n\nSi no puedes asistir debes informar *mínimo con una semana de anticipación*.\nDespués de ese tiempo *no se realizan devoluciones*\n\n🌋 *Vive una experiencia única visitando la montaña más alta de Nariño.*",
+    "altitudeMeters": 4764,
+    "municipality": "Pasto, Nariño",
+    "guideId": "guide-mateo",
+    "minorMaxAge": 17,
+    "mealEnabled": true,
+    "mediaGallery": [
+      {
+        "id": "media-mxhz0uc1-fgkz",
+        "kind": "social",
+        "title": "Cumbre Cumbal",
+        "url": "https://www.tiktok.com/@explorasinfronteras/video/7597490152105069832"
+      }
+    ],
+    "mealOptions": [
+      "TRUCHA",
+      "POLLO",
+      "CERDO",
+      "VEGETARIONO"
+    ],
+    "difficulty": "Alta",
+    "dateISO": "2027-01-10",
+    "meetingPoint": "Plaza de Nariño, Pasto · 07:00 PM",
+    "availableSpots": 30,
+    "groupDiscountTiers": [
+      {
+        "minSpots": 8,
+        "percent": 4
+      },
+      {
+        "minSpots": 14,
+        "percent": 7
+      }
+    ],
+    "dateLabel": "10 Ene 2027",
+    "minorDiscountPercent": 27,
+    "ecosystem": "Volcán",
+    "departures": [
+      {
+        "id": "dep-new-1",
+        "dateISO": "2027-01-10",
+        "dateLabel": "10 Ene 2027",
+        "totalSpots": 30,
+        "availableSpots": 30
+      }
+    ],
+    "groupDiscountPercent": 4,
+    "groupDiscountMinSpots": 8,
+    "totalSpots": 30,
+    "includes": [
+      "Transporte ida y vuelta",
+      "Desayuno",
+      "Almuerzo",
+      "Líder de expedición local",
+      "Aporte comunitario"
+    ],
+    "duration": "1 día · 8 horas",
+    "subtitle": "Ruta de alta montaña",
+    "isPromo": false,
+    "id": "exp-3a68b437",
+    "priceCOP": 150000,
+    "imageUrl": "tribu-media://img_mxhxk0n9_8pumni",
+    "featured": true,
+    "title": "Volcán Cumbal",
+    "slug": "volcan-cumbal-q8w"
+  }
 ];
 
-export const SEED_PRODUCTS: Product[] = [
-  {
-    id: 'prod-ruana-galeras',
-    slug: 'ruana-telar-andino-galeras',
-    name: 'Ruana Telar Andino · Edición Volcán',
-    category: 'Indumentaria',
-    origin: 'Guachucal, Nariño',
-    artisan: 'Taller Textil Sur Andino',
-    priceCOP: 245000,
-    stock: 8,
-    variants: ['Talla Única · Carbón/Ocre', 'Talla Única · Musgo/Ocre'],
-    imageUrl: IMAGES.ruanaAndina,
-    tag: 'Tejido a mano',
-    description:
-      'Tejida en telar horizontal tradicional con lana virgen de oveja de páramo. Calidez real para caminatas al amanecer sobre los 2.800 metros.',
-  },
-  {
-    id: 'prod-mochila-fique',
-    slug: 'morral-expedicion-fique-cuero',
-    name: 'Morral de Expedición en Fique y Cuero',
-    category: 'Artesanía',
-    origin: 'Taminango · Pasto',
-    artisan: 'Colectivo Fibras del Sur',
-    priceCOP: 189000,
-    stock: 11,
-    variants: ['18L · Natural/Negro', '22L · Natural/Café'],
-    imageUrl: IMAGES.cafeFique,
-    tag: 'Fibra natural',
-    description:
-      'Morral roll-top tejido en fibra de fique nariñense de alta resistencia, reforzado con correas de cuero curtido vegetal y herrajes en bronce.',
-  },
-  {
-    id: 'prod-cafe-buesaco',
-    slug: 'cafe-origen-buesaco-340g',
-    name: 'Café de Altura · Buesaco 2.050 m (340 g)',
-    category: 'Café y Territorio',
-    origin: 'Buesaco, Nariño',
-    artisan: 'Fincas Agroecológicas del Norte',
-    priceCOP: 42000,
-    stock: 26,
-    variants: ['Grano entero', 'Molido filtrado', 'Molido prensa francesa'],
-    imageUrl: IMAGES.cafeFique,
-    tag: 'Cosecha reciente',
-    description:
-      'Variedad Caturra y Castillo cultivada bajo sombra nativa. Notas dulces a panela, mandarina y cacao oscuro, tostado en lotes pequeños en Pasto.',
-  },
-  {
-    id: 'prod-chaqueta-paramo',
-    slug: 'chaqueta-cortaviento-paramo',
-    name: 'Cortaviento Técnico · Ruta Páramo',
-    category: 'Equipamiento',
-    origin: 'Diseño Nariño Tribu',
-    artisan: 'Confección local · Pasto',
-    priceCOP: 215000,
-    stock: 9,
-    variants: ['S', 'M', 'L', 'XL'],
-    imageUrl: IMAGES.ruanaAndina,
-    description:
-      'Capa externa impermeable con costuras selladas, capucha ajustable y ventilación axilar pensada para la llovizna constante del bosque altoandino.',
-  },
-  {
-    id: 'prod-mug-acero',
-    slug: 'pocillo-campamento-acero-tribu',
-    name: 'Pocillo de Ruta en Acero Cepillado',
-    category: 'Equipamiento',
-    origin: 'Pasto, Nariño',
-    artisan: 'Edición Nariño Tribu',
-    priceCOP: 54000,
-    stock: 19,
-    variants: ['350 ml · Acero cepillado'],
-    imageUrl: IMAGES.cafeFique,
-    description:
-      'Compañero indispensable para el agua de panela y el café de amanecer en el páramo. Acero inoxidable de doble pared, liviano y resistente.',
-  },
-  {
-    id: 'prod-cuaderno-campo',
-    slug: 'bitacora-campo-aves-flora',
-    name: 'Bitácora de Campo · Flora y Aves de Nariño',
-    category: 'Artesanía',
-    origin: 'Pasto, Nariño',
-    artisan: 'Imprenta Artesanal del Sur',
-    priceCOP: 48000,
-    stock: 15,
-    variants: ['Papel algodón 120 págs.'],
-    imageUrl: IMAGES.bosqueNiebla,
-    description:
-      'Cuaderno cosido a mano con papel resistente a la humedad, mapa esquemático de pisos térmicos de Nariño y guía rápida de especies emblemáticas.',
-  },
-];
+export const SEED_PRODUCTS: Product[] = [];
 
 export const SEED_GUIDES: Guide[] = [
   {
-    id: 'guide-mateo',
-    name: 'Mateo Jojoa',
-    role: 'Líder de Expedición del Humedal',
-    specialty: 'Saberes Ancestrales',
-    territory: 'El Encano · Laguna de La Cocha',
-    yearsExperience: 9,
-    languages: ['Español', 'Inglés básico'],
-    certifications: ['Registro Nacional de Turismo · Liderazgo de Expediciones', 'Primeros Auxilios en Áreas Remotas'],
-    bio: 'Nacido en la vereda El Puerto, acompaña caminantes y procesos de educación ambiental en la red de reservas privadas campesinas de La Cocha desde hace casi una década.',
-    initials: 'MJ',
-    expeditionSlugs: ['travesia-laguna-la-cocha-corota'],
+    "id": "guide-mateo",
+    "name": "Luis Guerrero",
+    "role": "Líder de Expedición de Ecoturismo y Torrentismo",
+    "specialty": "Alta Montaña",
+    "specialties": [
+      "Alta Montaña",
+      "Aviturismo",
+      "Botánica de Páramo"
+    ],
+    "territory": "Pasto",
+    "yearsExperience": 16,
+    "languages": [
+      "Español",
+      "Inglés básico"
+    ],
+    "certifications": [
+      "Registro Nacional de Turismo · Liderazgo de Expediciones",
+      "Primeros Auxilios en Áreas Remotas"
+    ],
+    "bio": "Nacido en San Juan de Pasto, apasionado por la aventura y el ecoturismo.",
+    "initials": "LG",
+    "expeditionSlugs": [
+      "travesia-laguna-la-cocha-corota"
+    ]
   },
   {
-    id: 'guide-valeria',
-    name: 'Valeria Coral',
-    role: 'Líder de Expedición de Alta Montaña y Páramo',
-    specialty: 'Alta Montaña',
-    territory: 'Volcán Galeras · Azufral · Cumbal',
-    yearsExperience: 7,
-    languages: ['Español', 'Inglés'],
-    certifications: ['Liderazgo de Expediciones de Montaña Nivel II', 'Gestión del Riesgo en Alta Montaña'],
-    bio: 'Montañista e ingeniera ambiental pastusa especializada en recorridos de bajo impacto sobre los 3.500 metros y monitoreo comunitario de fuentes hídricas.',
-    initials: 'VC',
-    expeditionSlugs: ['sendero-frailejones-galeras', 'cumbre-laguna-verde-azufral'],
+    "id": "guide-valeria",
+    "name": "Santiago Franco",
+    "role": "Auxiliar Bilingüe",
+    "specialty": "Aviturismo",
+    "specialties": [
+      "Aviturismo"
+    ],
+    "territory": "Pasto",
+    "yearsExperience": 8,
+    "languages": [
+      "Español",
+      "Inglés"
+    ],
+    "certifications": [
+      "Liderazgo de Expediciones de Montaña Nivel II",
+      "Gestión del Riesgo en Alta Montaña"
+    ],
+    "bio": "Aventurero bilingüe con experiencia en subir volcanes, nevados, torrentismo and others.",
+    "initials": "SF",
+    "expeditionSlugs": [
+      "sendero-frailejones-galeras",
+      "cumbre-laguna-verde-azufral"
+    ]
   },
   {
-    id: 'guide-jairo',
-    name: 'Jairo Pantoja',
-    role: 'Ornitólogo de Campo y Guardabosques',
-    specialty: 'Aviturismo',
-    territory: 'Piedemonte Costero · Altaquer · Ricaurte',
-    yearsExperience: 12,
-    languages: ['Español', 'Inglés'],
-    certifications: ['Especialista en Aviturismo Comunitario', 'Monitoreo Biológico Participativo'],
-    bio: 'Reconoce por el canto más de 260 especies del bosque de niebla nariñense. Impulsa la reconversión hacia el turismo científico liderado por familias locales.',
-    initials: 'JP',
-    expeditionSlugs: ['inmersion-bosque-niebla-nambi'],
+    "id": "guide-jairo",
+    "name": "Sara Melo",
+    "role": "Asistente Turística",
+    "specialty": "Fotografía y Cultura",
+    "specialties": [
+      "Fotografía y Cultura"
+    ],
+    "territory": "Pasto",
+    "yearsExperience": 5,
+    "languages": [
+      "Español",
+      "Inglés"
+    ],
+    "certifications": [
+      "Especialista en Aviturismo Comunitario",
+      "Monitoreo Biológico Participativo"
+    ],
+    "bio": "Tiene una mini cámara excelente, full HD, de Temu, graba en 4k, 5k y cualquier otro numero con K. Al contratarla debe incluirle hospedaje, desayuno, almuerzo, merienda, cena, transporte y videos con el Dron. Es muy temperamental, deben hablarle bonito, NO ESTRESARLA porque sino toma fotos mal. Posdata, duerme mucho. y mira debajo de los lentes. (No es que te este mirando mal)",
+    "initials": "SM",
+    "expeditionSlugs": [
+      "inmersion-bosque-niebla-nambi"
+    ]
   },
   {
-    id: 'guide-carmen',
-    name: 'Carmen Bastidas',
-    role: 'Gestora Cultural y Cronista de Ruta',
-    specialty: 'Fotografía y Cultura',
-    territory: 'Cañón del Guáitara · Sandoná · Consacá',
-    yearsExperience: 8,
-    languages: ['Español', 'Francés'],
-    certifications: ['Interpretación del Patrimonio Cultural', 'Turismo Rural Sostenible'],
-    bio: 'Conecta viajeros conscientes con talleres de paja toquilla, cocinas tradicionales y caficultoras del occidente nariñense a través de recorridos pausados.',
-    initials: 'CB',
-    expeditionSlugs: ['ruta-terrazas-canon-guaitara'],
+    "id": "guide-carmen",
+    "name": "Cristian Paz",
+    "role": "Salvavidas de torrentismo",
+    "specialty": "Saberes Ancestrales",
+    "specialties": [
+      "Saberes Ancestrales"
+    ],
+    "territory": "Pasto",
+    "yearsExperience": 3,
+    "languages": [
+      "Español",
+      "Francés"
+    ],
+    "certifications": [
+      "Interpretación del Patrimonio Cultural",
+      "Turismo Rural Sostenible"
+    ],
+    "bio": "Es buena persona, hay que hablarle suave. A veces es raro pero es chevere. No le den hongos.",
+    "initials": "CP",
+    "expeditionSlugs": [
+      "ruta-terrazas-canon-guaitara"
+    ]
   },
+  {
+    "id": "guide-3346884e",
+    "name": "Juandaventuras",
+    "role": "Líder de Expedición de Montaña",
+    "specialty": "Alta Montaña",
+    "specialties": [
+      "Alta Montaña"
+    ],
+    "territory": "Pasto · Nariño",
+    "yearsExperience": 6,
+    "languages": [
+      "Español"
+    ],
+    "certifications": [
+      "Liderazgo Comunitario en Expediciones"
+    ],
+    "bio": "Pequeño ser humano con muy buen sentido del humor. Ha viajado mucho al parecer. Quiere ser el mejor influencer de montañas, siguelo en sus redes @juandaventuras nariño y otros.",
+    "initials": "JU",
+    "expeditionSlugs": []
+  }
 ];
 
-export const SEED_POSTS: CommunityPost[] = [
-  {
-    id: 'post-agua-cocha',
-    slug: 'donde-nace-el-agua-del-sur',
-    title: 'Donde nace el agua del sur: caminar La Cocha al alba',
-    category: 'Crónica',
-    author: 'Mateo Jojoa',
-    dateLabel: '28 Nov 2026',
-    readTime: '4 min',
-    pinned: true,
-    imageUrl: IMAGES.heroCocha,
-    excerpt:
-      'Antes de que el sol rompa la neblina sobre la Isla La Corota, el sonido del remo marca el pulso de un humedal que alimenta la cuenca amazónica.',
-    body: [
-      'En El Encano el amanecer no se mira: se escucha. Primero llegan las gotas que caen desde las hojas de encino cargadas de neblina; luego el canto breve de los colibríes de altura que cruzan el canal rumbo a la Isla La Corota.',
-      'Caminar este territorio con respeto implica entender que no estamos frente a un paisaje postal sino frente a una fábrica viva de agua dulce. De aquí nace el río Guamués, que desciende hacia el Putumayo y viaja miles de kilómetros hasta el Amazonas.',
-      'Cada salida de Nariño Tribu prioriza grupos pequeños, embarcaciones reguladas y la economía de las familias campesinas que decidieron cuidar el bosque altoandino en lugar de talarlo.',
-    ],
-    comments: [
-      {
-        id: 'cmt-1',
-        authorName: 'Camila Eraso',
-        content: 'Hice la ruta el mes pasado y escuchar a las familias de las reservas privadas cambia por completo la forma de ver la laguna.',
-        createdAt: '2026-11-29T14:20:00.000Z',
-      },
-    ],
-  },
-  {
-    id: 'post-frailejon',
-    slug: 'anatomia-del-frailejon-en-el-galeras',
-    title: 'Caminar sin huella entre los frailejones del Galeras',
-    category: 'Bitácora',
-    author: 'Valeria Coral',
-    dateLabel: '21 Nov 2026',
-    readTime: '5 min',
-    imageUrl: IMAGES.galerasParamo,
-    excerpt:
-      'Crece cerca de un centímetro por año y atrapa la neblina con sus hojas aterciopeladas. Guía práctica para caminar en páramo sin dañar el suelo.',
-    body: [
-      'Un frailejón que alcanza tu estatura puede llevar más de un siglo absorbiendo neblina y liberando agua hacia los acueductos rurales de Nariño. Salirse del sendero marcado, aunque sea unos metros para una fotografía, compacta la turba y fractura raíces que tardan décadas en regenerarse.',
-      'En nuestras rutas de alta montaña trabajamos tres reglas simples: caminar en fila única por la huella establecida, llevar de vuelta el 100 % de los residuos —incluidos los orgánicos— y respetar el silencio de la fauna.',
-      'Prepararte con capas térmicas, calzado de buen agarre y ritmo pausado hace que el cuerpo disfrute la altitud sin agotamiento.',
-    ],
-    comments: [
-      {
-        id: 'cmt-2',
-        authorName: 'Andrés Benavides',
-        content: 'Muy útil recordar que las cáscaras de fruta tampoco deben dejarse en el páramo por lo lento que se descomponen en el frío.',
-        createdAt: '2026-11-22T18:10:00.000Z',
-      },
-    ],
-  },
-  {
-    id: 'post-calendario-dic',
-    slug: 'temporada-expediciones-diciembre-enero',
-    title: 'Apertura de cupos · Temporada Diciembre y Enero en Nariño',
-    category: 'Anuncio',
-    author: 'Equipo Nariño Tribu',
-    dateLabel: '15 Nov 2026',
-    readTime: '2 min',
-    imageUrl: IMAGES.canyonGuaitara,
-    excerpt:
-      'Publicamos las cinco rutas confirmadas para cierre e inicio de año con pases QR digitales y grupos máximos de 16 caminantes.',
-    body: [
-      'Ya están habilitadas las reservas para nuestras cinco salidas de temporada: Laguna de La Cocha, Circunvalar Galeras, Bosque de Niebla en el piedemonte, Cañón del Guáitara y Volcán Azufral.',
-      'Al confirmar tu cupo en la sección Expediciones recibirás tu pase digital con código QR verificado, el punto de encuentro exacto y las recomendaciones de equipo según la altitud de tu ruta.',
-    ],
-    comments: [],
-  },
-  {
-    id: 'post-foro-equipo',
-    slug: 'foro-que-llevar-primera-caminata-paramo',
-    title: 'Foro abierto: ¿qué recomiendan llevar para una primera caminata sobre 3.500 m?',
-    category: 'Foro',
-    author: 'Sebastián Narváez',
-    dateLabel: '10 Nov 2026',
-    readTime: '3 min',
-    imageUrl: IMAGES.bosqueNiebla,
-    excerpt:
-      'Compartamos consejos reales de calzado, capas térmicas, hidratación y aclimatación para quienes caminan por primera vez en el sur.',
-    body: [
-      'Hola tribu. Voy a sumarme a la salida del Galeras en diciembre y será mi primera ruta por encima de los 3.500 metros. ¿Qué recomendaciones prácticas les funcionaron mejor respecto a botas impermeables, guantes y snacks de ruta?',
-      'Dejen sus consejos en los comentarios para que sirvan de guía a todos los nuevos caminantes.',
-    ],
-    comments: [
-      {
-        id: 'cmt-3',
-        authorName: 'Valeria Coral',
-        content: 'Tres capas funcionan mejor que una sola chaqueta gruesa: camiseta transpirable, fleece liviano y cortaviento impermeable. Además, medias de repuesto en bolsa seca.',
-        createdAt: '2026-11-11T09:45:00.000Z',
-      },
-    ],
-  },
-];
+export const SEED_POSTS: CommunityPost[] = [];
 
-export const SEED_REVIEWS: import('../types/tribu').UserReview[] = [
-  {
-    id: 'rev-1',
-    authorName: 'Daniela Rosero',
-    originCity: 'Cali, Valle',
-    expeditionName: 'Travesía Laguna de La Cocha e Isla La Corota',
-    rating: 5,
-    comment:
-      'Navegar La Cocha entre la neblina con Mateo y almorzar con las familias guardianas de las reservas fue lo más auténtico que he vivido en el sur de Colombia. Organización impecable y grupos pequeños.',
-    dateLabel: '18 Nov 2026',
-    featured: true,
-  },
-  {
-    id: 'rev-2',
-    authorName: 'Juan Felipe Morales',
-    originCity: 'Bogotá D.C.',
-    expeditionName: 'Sendero de los Frailejones · Circunvalar Galeras',
-    rating: 5,
-    comment:
-      'Valeria llevó un ritmo excelente para aclimatar a todo el grupo sobre los 3.500 m. Se siente el respeto profundo por el páramo y la seguridad en cada tramo.',
-    dateLabel: '09 Nov 2026',
-    featured: true,
-  },
-  {
-    id: 'rev-3',
-    authorName: 'Paola Andrea Eraso',
-    originCity: 'Pasto, Nariño',
-    expeditionName: 'Ruta de las Terrazas · Cañón del Guáitara',
-    rating: 5,
-    comment:
-      'Aunque soy de Nariño, conocí fincas cafeteras y maestras tejedoras en Sandoná que nunca había visitado. El pase QR y el acompañamiento fueron súper claros.',
-    dateLabel: '27 Oct 2026',
-    featured: true,
-  },
-];
+export const SEED_REVIEWS: UserReview[] = [];
 
-export const SEED_SITE_CONFIG: import('../types/tribu').SiteConfig = {
-  brandName: 'Nariño Tribu',
-  logoUrl: null,
-  backgroundPreset: 'obsidian-volcan',
-  backgroundPattern: 'churos-viento',
-  backgroundPatternOpacity: 0.55,
-  customBgColor: '#0B0E0D',
-  backgroundMediaUrl: null,
-  backgroundMediaType: 'none',
-  backgroundOpacity: 0.35,
-  firstTripDiscountPercent: 10,
-  about: {
-    title: 'Quiénes Somos',
-    subtitle: 'Ecoturismo comunitario nacido en Pasto, Nariño',
-    description:
-      'Nuestra Tribu es una comunidad de caminantes que nos unimos por el amor y el respeto a nuestras montañas para vivir el ecoturismo en minga con la tierra. De la mano de anfitriones y guardianes locales, recorremos con responsabilidad reservas naturales, páramos, humedales y talleres artesanales en el sur de Colombia, que cada paso proteja el territorio, honre nuestra cultura viva y fortalezca la economía de quienes lo habitan.',
-    rntNumber: '',
-    rntStatusLabel: 'Registro Nacional de Turismo (RNT) · Configurable en Panel Administrador',
-    pastExcursions: [
-      {
-        id: 'past-cocha-oct',
-        title: 'Amanecer Comunitario · Isla La Corota',
-        dateLabel: 'Oct 2026',
-        location: 'El Encano, Pasto',
-        participantsCount: 14,
-        summary: 'Jornada de navegación silenciosa, avistamiento de colibríes y círculo de tejido con anfitrionas locales.',
-        imageUrl: IMAGES.heroCocha,
-      },
-      {
-        id: 'past-galeras-sep',
-        title: 'Travesía de Páramo · Frailejones del Galeras',
-        dateLabel: 'Sep 2026',
-        location: 'Circunvalar al Galeras',
-        participantsCount: 12,
-        summary: 'Caminata interpretativa de bajo impacto sobre los 3.580 m con monitoreo participativo de niebla.',
-        imageUrl: IMAGES.galerasParamo,
-      },
-      {
-        id: 'past-niebla-ago',
-        title: 'Expedición Aviturismo · Bosque de Niebla',
-        dateLabel: 'Ago 2026',
-        location: 'Piedemonte Costero, Nariño',
-        participantsCount: 10,
-        summary: 'Dos días de registro fotográfico de tángaras, cascadas cristalinas y hospedaje comunitario.',
-        imageUrl: IMAGES.bosqueNiebla,
-      },
-    ],
+export const SEED_SITE_CONFIG: SiteConfig = {
+  "brandName": "Nariño Tribu",
+  "logoUrl": "tribu-media://img_mxibqzfo_pi3fvn",
+  "adminWhatsapp": "+573162270717",
+  "firstTripDiscountPercent": 10,
+  "backgroundPreset": "custom",
+  "customBgColor": "#0e1110",
+  "backgroundMediaUrl": "tribu-media://img_mxic6hs8_llx7tx",
+  "backgroundMediaType": "image",
+  "backgroundOpacity": 0.25,
+  "backgroundPattern": "churos-ancestrales",
+  "backgroundPatternOpacity": 1,
+  "audioTracks": [],
+  "guideSpecialties": [
+    "Alta Montaña",
+    "Aviturismo",
+    "Saberes Ancestrales",
+    "Botánica de Páramo"
+  ],
+  "about": {
+    "title": "Quiénes Somos",
+    "subtitle": "Ecoturismo Ecuador Ipiales y Pasto, Nariño",
+    "description": "Nuestra Tribu es una comunidad de caminantes que nos unimos por el amor y el respeto a nuestras montañas para vivir el ecoturismo en minga con la tierra. De la mano de anfitriones y guardianes locales, recorremos con responsabilidad reservas naturales, páramos, humedales  en el sur de Colombia, que cada paso proteja el territorio, honre nuestra cultura viva y fortalezca la economía de quienes lo habitan.",
+    "rntNumber": "RNT 299665",
+    "rntStatusLabel": "Registro Nacional de Turismo (RNT) · Configurable en Panel Administrador",
+    "pastExcursions": []
   },
-  territory: {
-    eyebrow: 'Iniciativa de Ecoturismo Comunitario · Pasto, Nariño — Colombia',
-    headline: 'Territorio Nariño Tribu',
-    intro:
-      'Detrás de cada paso en la montaña late una gran minga de trabajo digno. Cuando caminas con nosotros, no apoyas solo a una agencia: impulsas a las familias campesinas que custodian el territorio, a quienes cocinan con sabor de hogar, a los anfitriones de nuestras posadas, transportadores, líderes de expedición, logística, diseñadores y asesores que hacen posible cada ruta. Somos una red viva donde el turismo sostenible se convierte en sustento compartido para todo Nariño.',
-    manifestoTitle: 'Una sola cadena de vida',
-    manifestoParagraphs: [
-      'En el sur de Colombia convergen los Andes, el piedemonte costero y el nacimiento de la alta cuenca amazónica. Lo que sucede en los páramos y humedales de Nariño define el agua que recorre valles y selvas enteras.',
-      'Nariño Tribu une tres planos que no pueden caminar separados: explorar el paisaje con rigor técnico, generar ingresos justos para las comunidades anfitrionas y proteger los ecosistemas frágiles.',
-      'Cada recorrido es fruto del esfuerzo colectivo de nuestra gente. Somos una cadena humana que genera empleo digno en el sur. Al elegirnos haces que el turismo sostenible florezca en cada hogar de nuestra comunidad.',
+  "territory": {
+    "eyebrow": "Iniciativa de Ecoturismo Comunitario · Pasto, Nariño — Colombia",
+    "headline": "Territorio Nariño Tribu",
+    "intro": "Detrás de cada paso en la montaña late una gran minga de trabajo digno. Cuando caminas con nosotros, no apoyas solo a una agencia: impulsas a las familias campesinas que custodian el territorio, a quienes cocinan con sabor de hogar, a los anfitriones de nuestras posadas, transportadores, líderes de expedición, logística, diseñadores y asesores que hacen posible cada ruta. Somos una red viva donde el turismo sostenible se convierte en sustento compartido para todo Nariño.",
+    "manifestoTitle": "Una sola cadena de vida",
+    "manifestoParagraphs": [
+      "En el sur de Colombia convergen los Andes, el piedemonte costero y el nacimiento de la alta cuenca amazónica. Lo que sucede en los páramos y humedales de Nariño define el agua que recorre valles y selvas enteras.",
+      "Nariño Tribu une tres planos que no pueden caminar separados: explorar el paisaje con rigor técnico, generar ingresos justos para las comunidades anfitrionas y proteger los ecosistemas frágiles.",
+      "Cada recorrido es fruto del esfuerzo colectivo de nuestra gente. Somos una cadena humana que genera empleo digno en el sur. Al elegirnos haces que el turismo sostenible florezca en cada hogar de nuestra comunidad."
     ],
-    quote:
-      '“El latir de nuestros volcanes nos guía, pero son las manos de nuestra gente las que mantienen viva la montaña.”',
-    actionLines: [
+    "quote": "“El latir de nuestros volcanes nos guía, pero son las manos de nuestra gente las que mantienen viva la montaña.”",
+    "actionLines": [
       {
-        index: '01.',
-        title: 'Protección del agua y alta cuenca amazónica',
-        summary:
-          'Conservación y educación ambiental en torno a los páramos, humedales y bosques altoandinos que abastecen de agua al sur de Colombia.',
-        points: [
-          'Rutas de baja carga con cupos limitados en zonas de amortiguación',
-          'Apoyo directo a reservas naturales privadas campesinas en El Encano',
-          'Ciencia comunitaria y monitoreo participativo de flora y avifauna',
-        ],
+        "index": "01.",
+        "title": "Protección de paramos",
+        "summary": "Conservación y educación ambiental en torno a los páramos, humedales y bosques altoandinos que abastecen de agua al sur de Colombia.",
+        "points": [
+          "Rutas de baja carga con cupos limitados en zonas de amortiguación",
+          "Apoyo directo a reservas naturales privadas",
+          "Ciencia comunitaria y monitoreo participativo de flora y avifauna",
+          "El turismo en estas regiones permite que la economía mejore y detiene el comercio de factores de daño ambiental como el carboneo"
+        ]
       },
       {
-        index: '02.',
-        title: 'Economía campesina, café y artesanía de origen',
-        summary:
-          'Alternativas económicas sostenibles que vinculan el ecoturismo con talleres de tejido en lana, fique, paja toquilla y caficultura agroecológica.',
-        points: [
-          'Comercio directo sin intermediarios en la Tienda de la Tribu',
-          'Alimentación en ruta suministrada por familias anfitrionas del municipio',
-          'Reconversión productiva a través del cuidado del bosque',
-        ],
+        "index": "02.",
+        "title": "Economía campesina, café y artesanía de origen",
+        "summary": "Alternativas económicas sostenibles que vinculan el ecoturismo con talleres fique, paja toquilla. caficultura agroecológica y apicultora.",
+        "points": [
+          "Comercio directo sin intermediarios en la Tienda de la Tribu"
+        ]
       },
       {
-        index: '03.',
-        title: 'Formación de líderes de expedición locales y relevo generacional',
-        summary:
-          'Acompañamiento técnico y organizativo para jóvenes de Nariño que lideran recorridos interpretativos, seguridad en montaña y hospitalidad rural.',
-        points: [
-          'Capacitación en primeros auxilios en áreas remotas y senderismo responsable',
-          'Intercambio de saberes entre montañistas, biólogos y mayores del territorio',
-          'Promoción de redes locales de turismo comunitario',
-        ],
+        "index": "03.",
+        "title": "Formación de acompañamiento",
+        "summary": "Acompañamiento de  jóvenes de Nariño que lideran recorridos interpretativos, seguridad en montaña y hospitalidad rural.",
+        "points": [
+          "Capacitados en primeros auxilios en áreas remotas y senderismo responsable",
+          "Intercambio de saberes entre montañistas, biólogos y comunidades locales",
+          "Conocimiento compartido por nuestros mayores del territorio en nuestros 16 años de experiencia"
+        ]
       },
       {
-        index: '04.',
-        title: 'Cultura viva, memoria andina y encuentros',
-        summary:
-          'El caminar como acto cultural: círculos de palabra, fotografía documental, músicas tradicionales y contemporáneas nacidas en el sur.',
-        points: [
-          'Crónicas abiertas y bitácoras territoriales en nuestro Feed Comunidad',
-          'Respeto por las cosmovisiones campesinas e indígenas de Nariño',
-          'Encuentros libres de residuos y plásticos de un solo uso',
-        ],
+        "index": "04.",
+        "title": "Cultura viva, memoria andina y encuentros",
+        "summary": "El caminar como acto principal: un encuentro con el latir, donde nace el amor de la fotografía documental, la música  y el querer saber mas de nuestra región y nuestra diversidad.",
+        "points": [
+          "Crónicas abiertas en nuestro Feed Comunidad",
+          "Respeto por las cosmovisión",
+          "Encuentros libres de residuos y plásticos de un solo uso"
+        ]
       },
       {
-        index: '05.',
-        title: 'Alianzas académicas y salidas educativas',
-        summary:
-          'Articulación con universidades, semilleros de investigación y colectivos ambientales para jornadas de campo documentadas.',
-        points: [
-          'Logística territorial para prácticas de biología, geografía y sociología',
-          'Acceso responsable a reservas comunitarias con consentimiento previo',
-          'Divulgación abierta de aprendizajes y guías de campo',
-        ],
-      },
+        "index": "05.",
+        "title": "Alianzas académicas y salidas educativas",
+        "summary": "Articulación con universidades, semilleros de investigación y colectivos ambientales para jornadas de campo documentadas.",
+        "points": [
+          "Prácticas de biología, geografía y sociología",
+          "Acceso responsable a reservas comunitarias con consentimiento previo",
+          "Divulgación abierta de aprendizajes en campo"
+        ]
+      }
     ],
-    donationTypes: [
-      'Donación económica para conservación',
-      'Apoyo a comunidades y líderes de expedición locales',
-      'Donación de equipos o insumos de montaña',
-      'Patrocinio de reforestación y páramos',
+    "donationTypes": [
+      "Donación económica para conservación",
+      "Apoyo a comunidades y líderes de expedición locales",
+      "Donación de equipos o insumos de montaña",
+      "Reforestación a páramos",
+      "Patrocinio la Tribu",
+      "Apoyo a lideres de expedición"
     ],
-  },
-  electronicBilling: {
-    legalName: 'NARIÑO TRIBU',
-    commercialName: 'Nariño Tribu',
-    nit: '1085271483',
-    dv: '6',
-    documentType: 'C.C.',
-    taxpayerType: 'Operador Turístico Comunitario',
-    taxRegime: 'Régimen Ordinario',
-    taxResponsibilities: '05 - Impto. renta y compl. régimen ordinario',
-    ciiuCode: '4799',
-    ciiuDescription: 'Comercio al por menor y operación ecoturística comunitaria',
-    address: 'Cr28a Calle 17 - 22 Oficina 101',
-    city: 'Pasto',
-    department: 'Nariño',
-    country: 'Colombia',
-    phone: '3178510777',
-    email: 'santiago11franco11@gmail.com',
-    invoicePrefix: 'FACT',
-    dianResolutionNumber: '',
-    dianResolutionDate: '',
-    dianResolutionValidMonths: 24,
-    dianRangeFrom: '1',
-    dianRangeTo: '5000',
-    technicalKey: '',
-    softwareProvider: 'Nariño Tribu · Módulo Facturación Electrónica',
-    defaultPaymentMeans: 'Transferencia bancaria / Nequi / Daviplata / Llave',
-  },
-  googleSheets: {
-    spreadsheetId: null,
-    spreadsheetUrl: null,
-    spreadsheetTitle: null,
-    lastSyncedAt: null,
-  },
+    "primaryCtaLabel": "Explorar pilares",
+    "secondaryCtaLabel": "Formulario de donación",
+    "manifestoEyebrow": "Planteamiento",
+    "actionLinesEyebrow": "Propósito territorial",
+    "actionLinesTitle": "Líneas de acción territorial",
+    "ecosystemsEyebrow": "Geografía viva",
+    "ecosystemsTitle": "De la alta montaña al piedemonte",
+    "ecosystems": [
+      {
+        "title": "Páramos Sagrados del Sur",
+        "locations": "La Cocha · Patascoy · Volcán Galeras · Azufral",
+        "description": "Bosques altoandinos, lagunas glaciares y corredores de frailejones sobre los 2.700 a 4.070 metros donde se regula el ciclo hídrico regional."
+      },
+      {
+        "title": "Bosque de niebla y cañones andinos",
+        "locations": "Piedemonte Costero · Cañón del Guáitara · Sandoná · Consacá",
+        "description": "Vertientes templadas y húmedas con altísima diversidad de aves endémicas, caficultura familiar bajo sombra y oficios artesanales ancestrales."
+      }
+    ],
+    "principlesEyebrow": "Criterios de operación",
+    "principlesTitle": "Cómo cuidamos cada ruta",
+    "principles": [
+      {
+        "title": "Cuidado real",
+        "body": "Cada expedición contamos con cupos limitados según el territorio para proteger el suelo  y garantizar una escucha real del entorno."
+      },
+      {
+        "title": "Retribución territorial directa",
+        "body": "La alimentación, el transporte rural, las entradas a reservas privadas y el acompañamiento se contratan directamente con habitantes de cada zona visitada."
+      },
+      {
+        "title": "Transparencia comunitaria",
+        "body": "Operamos como plataforma de ecoturismo comunitario en construcción abierta; cada acuerdo con organizaciones se formaliza con alcance y resultados claros."
+      },
+      {
+        "title": "Cero residuos en montaña",
+        "body": "Todo residuo generado durante la caminata regresa a la ciudad. Fomentamos el cuidado total de la montaña dejando siempre limpio nuestros espacio y sin extraer material de el."
+      }
+    ],
+    "donationEyebrow": "Donaciones",
+    "donationTitle": "Tu aporte es fundamental para nuestro equipo",
+    "donationIntro": "Tu aporte impulsa directamente procesos de conservación, reservas comunitarias, reforestación, formación de líderes de expedición y proyectos sociales en Nariño.",
+    "donationFormTitle": "Formulario de donación",
+    "donationPaymentLabel": "Información de pago",
+    "donationPaymentText": "Nequi, Daviplata o Llave al 3162270717",
+    "donationPaymentCopyValue": "3162270717"
+  }
 };
-
