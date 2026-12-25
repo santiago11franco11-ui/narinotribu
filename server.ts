@@ -249,6 +249,7 @@ interface TribuDatabase {
   adminAuth: AdminAuthRecord | null;
   adminEmails: string[];
   adminAccounts: StoredAdminAccount[];
+  revokedAdminEmails?: string[];
   securityNotifications: SecurityEmailNotification[];
   staffAccessRequests: StaffAccessRequest[];
   staffInvitations: StaffInvitation[];
@@ -621,7 +622,14 @@ function migrateDatabase(raw: Partial<TribuDatabase>): TribuDatabase {
     }),
     posts: Array.isArray(raw.posts) ? raw.posts : defaults.posts,
     reviews: Array.isArray(raw.reviews) ? raw.reviews : defaults.reviews,
-    mediaLibrary: Array.isArray(raw.mediaLibrary) ? raw.mediaLibrary : [],
+    mediaLibrary: (() => {
+      const deletedMedia = new Set(
+        normalizeDeletedRecordIds(raw.deletedRecordIds).media
+      );
+      return (Array.isArray(raw.mediaLibrary) ? raw.mediaLibrary : []).filter(
+        (m) => m && typeof m.id === 'string' && !deletedMedia.has(m.id)
+      );
+    })(),
     siteConfig: raw.siteConfig
       ? {
           ...defaults.siteConfig,
@@ -642,6 +650,15 @@ function migrateDatabase(raw: Partial<TribuDatabase>): TribuDatabase {
     adminEmails: normalizeStoredAdminAccounts(raw.adminAccounts, raw.adminEmails)
       .filter((a) => a.active)
       .map((a) => a.email),
+    revokedAdminEmails: Array.isArray(raw.revokedAdminEmails)
+      ? Array.from(
+          new Set(
+            raw.revokedAdminEmails
+              .map((e) => String(e || '').trim().toLowerCase())
+              .filter((e) => Boolean(e) && e !== INITIAL_ADMIN_EMAIL)
+          )
+        )
+      : [],
     securityNotifications: Array.isArray(raw.securityNotifications)
       ? raw.securityNotifications.slice(0, 100)
       : [],
@@ -5785,6 +5802,9 @@ async function startServer() {
         };
         db.adminAccounts.push(updatedActiveAdmin);
       }
+      db.revokedAdminEmails = (db.revokedAdminEmails || []).filter(
+        (e) => e.toLowerCase() !== cleanEmail
+      );
       syncLegacyAdminEmails(db);
       for (const u of db.users) {
         if (u.email.toLowerCase() === cleanEmail) {
@@ -6193,6 +6213,9 @@ async function startServer() {
     };
 
     db.adminAccounts.push(newAcct);
+    db.revokedAdminEmails = (db.revokedAdminEmails || []).filter(
+      (e) => e.toLowerCase() !== rawEmail
+    );
     syncLegacyAdminEmails(db);
 
     for (const u of db.users) {
@@ -6342,6 +6365,9 @@ async function startServer() {
       return res.status(404).json({ message: 'Ese correo no está en la lista del equipo.' });
     }
 
+    db.revokedAdminEmails = Array.from(
+      new Set([...(db.revokedAdminEmails || []).map((e) => e.toLowerCase()), targetEmail])
+    );
     syncLegacyAdminEmails(db);
     for (const u of db.users) {
       if (u.email.toLowerCase() === targetEmail) {
@@ -8436,28 +8462,41 @@ async function startServer() {
   });
 
   app.delete('/api/admin/media/:id', requireLeader, (req, res) => {
-    const idx = db.mediaLibrary.findIndex((m) => m.id === req.params.id);
-    if (idx === -1) return res.status(404).json({ message: 'Archivo no encontrado.' });
-    const [removed] = db.mediaLibrary.splice(idx, 1);
+    const targetId = String(req.params.id || '').trim();
+    if (!targetId) return res.status(400).json({ message: 'ID de archivo inválido.' });
+    const idx = db.mediaLibrary.findIndex((m) => m.id === targetId);
+    if (idx >= 0) {
+      const [removed] = db.mediaLibrary.splice(idx, 1);
 
-    if (removed.url.startsWith('/uploads/')) {
-      const basename = path.basename(removed.url);
-      for (const dir of Array.from(new Set([UPLOADS_DIR, PUBLIC_UPLOADS_DIR, LEGACY_UPLOADS_DIR]))) {
-        const targetPath = path.resolve(dir, basename);
-        if (targetPath.startsWith(dir + path.sep) && fs.existsSync(targetPath)) {
-          try {
-            fs.unlinkSync(targetPath);
-          } catch {
-            // ignore unlink race
+      if (removed.url.startsWith('/uploads/')) {
+        const basename = path.basename(removed.url);
+        for (const dir of Array.from(new Set([UPLOADS_DIR, PUBLIC_UPLOADS_DIR, LEGACY_UPLOADS_DIR]))) {
+          const targetPath = path.resolve(dir, basename);
+          if (targetPath.startsWith(dir + path.sep) && fs.existsSync(targetPath)) {
+            try {
+              fs.unlinkSync(targetPath);
+            } catch {
+              // ignore unlink race
+            }
           }
         }
+        if (isPostgresReady()) {
+          void deleteMediaFromPostgres(basename);
+        }
       }
-      if (isPostgresReady()) {
-        void deleteMediaFromPostgres(basename);
+      db.deletedRecordIds = addDeletedRecordId(db.deletedRecordIds, 'media', removed.id);
+    } else {
+      // Permanently tombstone ghost/cloud-only IDs so they never reappear
+      db.deletedRecordIds = addDeletedRecordId(db.deletedRecordIds, 'media', targetId);
+    }
+
+    if (Array.isArray(db.siteConfig.audioTracks)) {
+      const nextTracks = db.siteConfig.audioTracks.filter((t) => t?.id !== targetId);
+      if (nextTracks.length !== db.siteConfig.audioTracks.length) {
+        db.siteConfig.audioTracks = nextTracks;
       }
     }
 
-    db.deletedRecordIds = addDeletedRecordId(db.deletedRecordIds, 'media', removed.id);
     saveDatabase(db);
     return res.json({ mediaLibrary: db.mediaLibrary, deletedRecordIds: db.deletedRecordIds });
   });
@@ -8540,9 +8579,17 @@ async function startServer() {
 
     const mergedDeleted = mergeDeletedRecordIds(db.deletedRecordIds, body.deletedRecordIds);
     db.deletedRecordIds = mergedDeleted;
+    const deletedMediaSet = new Set(mergedDeleted.media);
+    db.mediaLibrary = db.mediaLibrary.filter((m) => !deletedMediaSet.has(m.id));
     const syncedSections: SyncSectionKey[] = [];
 
-    if (body.siteConfig && typeof body.siteConfig === 'object' && !Array.isArray(body.siteConfig)) {
+    const localSiteConfigTs = Number(db.contentUpdatedAt?.siteConfig ?? 0);
+    const cloudSiteConfigTs = Number(body.cloudTimestamps?.siteConfig ?? 0);
+    const shouldApplyCloudSiteConfig =
+      Boolean(body.siteConfig && typeof body.siteConfig === 'object' && !Array.isArray(body.siteConfig)) &&
+      !(localSiteConfigTs > 0 && cloudSiteConfigTs > 0 && localSiteConfigTs > cloudSiteConfigTs);
+
+    if (shouldApplyCloudSiteConfig && body.siteConfig) {
       const sc = body.siteConfig;
       const merged: SiteConfig = {
         ...db.siteConfig,
@@ -8610,7 +8657,13 @@ async function startServer() {
               ).slice(0, 25),
             }
           : {}),
-        ...(Array.isArray(sc.audioTracks) ? { audioTracks: sc.audioTracks.slice(0, 10) } : {}),
+        ...(Array.isArray(sc.audioTracks)
+          ? {
+              audioTracks: sc.audioTracks
+                .filter((t) => t && (!t.id || !deletedMediaSet.has(String(t.id))))
+                .slice(0, MAX_AUDIO_TRACKS),
+            }
+          : {}),
         ...(sc.about && typeof sc.about === 'object'
           ? {
               about: (() => {
@@ -8787,7 +8840,11 @@ async function startServer() {
         return email.split('@')[0] || 'Administrador';
       };
 
+      const revokedSet = new Set(
+        (db.revokedAdminEmails || []).map((e) => String(e || '').trim().toLowerCase())
+      );
       for (const email of cloudEmailSet) {
+        if (revokedSet.has(email)) continue;
         const existingAcct = db.adminAccounts.find((a) => a.email.toLowerCase() === email);
         const isPrincipal = email === INITIAL_ADMIN_EMAIL || cloudPrincipalSet.has(email);
         if (existingAcct) {

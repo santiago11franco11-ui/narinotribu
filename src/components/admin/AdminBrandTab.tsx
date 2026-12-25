@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   CheckSquare,
   Eye,
@@ -21,7 +22,11 @@ import { AdminMediaUploader } from './AdminMediaUploader';
 import { NaturePatternThumb } from './NaturePatternThumb';
 import { SafeImage } from '../SafeImage';
 import { tribuApi } from '../../utils/api';
-import { canWriteToCloud, recordAdminTombstoneInCloud } from '../../utils/cloudStore';
+import {
+  canWriteToCloud,
+  deleteCloudMediaByUrl,
+  recordAdminTombstoneInCloud,
+} from '../../utils/cloudStore';
 import {
   DEFAULT_ELECTRONIC_BILLING_CONFIG,
   resolveElectronicBillingConfig,
@@ -88,6 +93,13 @@ export function AdminBrandTab({
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
   const [error, setError] = useState('');
+  const [sectionFeedback, setSectionFeedback] = useState<{
+    section: 'audio' | 'eb' | 'media';
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [brokenAudioIds, setBrokenAudioIds] = useState<Record<string, boolean>>({});
+  const [deletingMediaId, setDeletingMediaId] = useState<string | null>(null);
   const [rntPreviewOpen, setRntPreviewOpen] = useState(false);
 
   // Quick form for adding a new past excursion
@@ -99,17 +111,35 @@ export function AdminBrandTab({
   const [newPastImage, setNewPastImage] = useState('');
   const [newPastVideo, setNewPastVideo] = useState('');
 
-  const saveConfig = async (nextConfig: SiteConfig, message: string) => {
+  const saveConfig = async (
+    nextConfig: SiteConfig,
+    message: string,
+    section?: 'audio' | 'eb' | 'media'
+  ): Promise<boolean> => {
     setSaving(true);
     setError('');
     setSavedMsg('');
+    if (section) setSectionFeedback(null);
     try {
       const { siteConfig: updated } = await tribuApi.adminUpdateSiteConfig(nextConfig);
-      setDraft(updated);
-      onSiteConfigUpdated(updated);
+      const normalizedUpdated: SiteConfig = {
+        ...updated,
+        electronicBilling: resolveElectronicBillingConfig(updated),
+      };
+      setDraft(normalizedUpdated);
+      onSiteConfigUpdated(normalizedUpdated);
       setSavedMsg(message);
+      if (section) {
+        setSectionFeedback({ section, kind: 'ok', text: message });
+      }
+      return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al guardar la configuración.');
+      const text = err instanceof Error ? err.message : 'Error al guardar la configuración.';
+      setError(text);
+      if (section) {
+        setSectionFeedback({ section, kind: 'err', text });
+      }
+      return false;
     } finally {
       setSaving(false);
     }
@@ -824,25 +854,56 @@ export function AdminBrandTab({
               } else {
                 updatedTracks.push(nextTrack);
               }
+              setBrokenAudioIds((prev) => {
+                const next = { ...prev };
+                if (track?.id) delete next[track.id];
+                delete next[asset.id];
+                return next;
+              });
               const nextConfig: SiteConfig = {
                 ...draft,
                 audioTracks: updatedTracks.slice(0, MAX_AUDIO_TRACKS),
               };
               setDraft(nextConfig);
               onSiteConfigUpdated(nextConfig);
-              void saveConfig(nextConfig, `Canción ${slotNumber} guardada en «Escuchar el páramo».`);
+              void saveConfig(
+                nextConfig,
+                `Canción ${slotNumber} guardada en «Escuchar el páramo».`,
+                'audio'
+              );
             };
 
-            const handleRemoveSlot = () => {
+            const handleRemoveSlot = async () => {
               if (!track) return;
+              const removedTrack = track;
               const updatedTracks = currentTracks.filter((_, i) => i !== slotIdx);
               const nextConfig: SiteConfig = {
                 ...draft,
                 audioTracks: updatedTracks,
               };
+              setBrokenAudioIds((prev) => {
+                const next = { ...prev };
+                delete next[removedTrack.id];
+                return next;
+              });
               setDraft(nextConfig);
               onSiteConfigUpdated(nextConfig);
-              void saveConfig(nextConfig, `Canción ${slotNumber} retirada de la portada.`);
+              const ok = await saveConfig(
+                nextConfig,
+                `Canción ${slotNumber} retirada definitivamente de la portada.`,
+                'audio'
+              );
+              if (ok) {
+                try {
+                  await tribuApi.adminDeleteMedia(removedTrack.id);
+                } catch {
+                  // Track may already be absent in local media library
+                }
+                if (canWriteToCloud()) {
+                  void recordAdminTombstoneInCloud('media', removedTrack.id);
+                  void deleteCloudMediaByUrl(removedTrack.url);
+                }
+              }
             };
 
             return (
@@ -897,8 +958,32 @@ export function AdminBrandTab({
                         controls
                         preload="metadata"
                         src={track.url}
+                        onError={() =>
+                          setBrokenAudioIds((prev) =>
+                            prev[track.id] ? prev : { ...prev, [track.id]: true }
+                          )
+                        }
+                        onLoadedMetadata={() =>
+                          setBrokenAudioIds((prev) => {
+                            if (!prev[track.id]) return prev;
+                            const next = { ...prev };
+                            delete next[track.id];
+                            return next;
+                          })
+                        }
                         className="w-full h-9"
                       />
+                      {brokenAudioIds[track.id] && (
+                        <p className="flex items-start gap-1.5 text-[11px] text-amber-300 leading-snug">
+                          <AlertTriangle
+                            className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            Archivo no encontrado o dañado. Quita esta canción y súbela de nuevo.
+                          </span>
+                        </p>
+                      )}
 
                       {!readOnly && (
                         <AdminMediaUploader
@@ -932,17 +1017,32 @@ export function AdminBrandTab({
           })}
         </div>
 
-        {!readOnly && (draft.audioTracks || []).length > 0 && (
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void saveConfig(draft, 'Títulos de canciones guardados.')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-xs font-semibold hover:bg-[#EAB344]"
-          >
-            <Save className="w-3.5 h-3.5" aria-hidden="true" />
-            Guardar títulos de canciones
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {!readOnly && (draft.audioTracks || []).length > 0 && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void saveConfig(draft, 'Títulos de canciones guardados.', 'audio')}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-xs font-semibold hover:bg-[#EAB344] disabled:opacity-60"
+            >
+              <Save className="w-3.5 h-3.5" aria-hidden="true" />
+              {saving ? 'Guardando...' : 'Guardar títulos de canciones'}
+            </button>
+          )}
+          {sectionFeedback?.section === 'audio' && (
+            <span
+              aria-live="polite"
+              className={`text-xs flex items-center gap-1.5 ${
+                sectionFeedback.kind === 'ok' ? 'text-[#3E9E6E]' : 'text-red-400'
+              }`}
+            >
+              {sectionFeedback.kind === 'ok' && (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              {sectionFeedback.text}
+            </span>
+          )}
+        </div>
       </section>
 
       {/* 2. Quiénes Somos, RNT & Excursiones Realizadas */}
@@ -1479,7 +1579,7 @@ export function AdminBrandTab({
                   />
                 </div>
 
-                <div className="md:col-span-2">
+                <div className="md:col-span-2 lg:col-span-3">
                   <label htmlFor="eb-resp" className="block text-xs font-medium text-[#F3EFE6] mb-1">
                     Responsabilidades tributarias (RUT casilla 53)
                   </label>
@@ -1494,96 +1594,41 @@ export function AdminBrandTab({
                     className="w-full rounded-lg border border-[#F3EFE6]/15 bg-[#0B0E0D] px-3 py-2 text-xs text-[#F3EFE6] disabled:opacity-75"
                   />
                 </div>
-                <div>
-                  <label htmlFor="eb-prefix" className="block text-xs font-medium text-[#F3EFE6] mb-1">
-                    Prefijo de facturación
-                  </label>
-                  <input
-                    id="eb-prefix"
-                    type="text"
-                    disabled={readOnly}
-                    value={eb.invoicePrefix}
-                    onChange={(e) => updateEb({ invoicePrefix: e.target.value.toUpperCase() })}
-                    placeholder="FACT"
-                    className="w-full rounded-lg border border-[#F3EFE6]/15 bg-[#0B0E0D] px-3 py-2 text-xs font-mono text-[#F3EFE6] disabled:opacity-75"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="eb-res-num" className="block text-xs font-medium text-[#F3EFE6] mb-1">
-                    Resolución DIAN N.º (opcional)
-                  </label>
-                  <input
-                    id="eb-res-num"
-                    data-testid="admin-eb-resolution-input"
-                    type="text"
-                    disabled={readOnly}
-                    value={eb.dianResolutionNumber}
-                    onChange={(e) => updateEb({ dianResolutionNumber: e.target.value })}
-                    placeholder="Ej. 18764001234567"
-                    className="w-full rounded-lg border border-[#F3EFE6]/15 bg-[#0B0E0D] px-3 py-2 text-xs font-mono text-[#F3EFE6] disabled:opacity-75"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="eb-res-date" className="block text-xs font-medium text-[#F3EFE6] mb-1">
-                    Fecha Resolución DIAN
-                  </label>
-                  <input
-                    id="eb-res-date"
-                    type="text"
-                    disabled={readOnly}
-                    value={eb.dianResolutionDate}
-                    onChange={(e) => updateEb({ dianResolutionDate: e.target.value })}
-                    placeholder="AAAA-MM-DD"
-                    className="w-full rounded-lg border border-[#F3EFE6]/15 bg-[#0B0E0D] px-3 py-2 text-xs font-mono text-[#F3EFE6] disabled:opacity-75"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label htmlFor="eb-range-from" className="block text-xs font-medium text-[#F3EFE6] mb-1">
-                      Rango desde
-                    </label>
-                    <input
-                      id="eb-range-from"
-                      type="text"
-                      disabled={readOnly}
-                      value={eb.dianRangeFrom}
-                      onChange={(e) => updateEb({ dianRangeFrom: e.target.value })}
-                      className="w-full rounded-lg border border-[#F3EFE6]/15 bg-[#0B0E0D] px-3 py-2 text-xs font-mono text-[#F3EFE6] disabled:opacity-75"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="eb-range-to" className="block text-xs font-medium text-[#F3EFE6] mb-1">
-                      Rango hasta
-                    </label>
-                    <input
-                      id="eb-range-to"
-                      type="text"
-                      disabled={readOnly}
-                      value={eb.dianRangeTo}
-                      onChange={(e) => updateEb({ dianRangeTo: e.target.value })}
-                      className="w-full rounded-lg border border-[#F3EFE6]/15 bg-[#0B0E0D] px-3 py-2 text-xs font-mono text-[#F3EFE6] disabled:opacity-75"
-                    />
-                  </div>
-                </div>
               </div>
 
               {!readOnly && (
-                <button
-                  type="button"
-                  data-testid="admin-eb-save-btn"
-                  disabled={saving}
-                  onClick={() =>
-                    void saveConfig(
-                      { ...draft, electronicBilling: eb },
-                      'Datos fiscales y Facturación Electrónica guardados.'
-                    )
-                  }
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-xs font-semibold hover:bg-[#EAB344]"
-                >
-                  <Save className="w-3.5 h-3.5" aria-hidden="true" />
-                  Guardar datos de Factura Electrónica
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    data-testid="admin-eb-save-btn"
+                    disabled={saving}
+                    onClick={() =>
+                      void saveConfig(
+                        { ...draft, electronicBilling: eb },
+                        'Datos fiscales y Facturación Electrónica guardados.',
+                        'eb'
+                      )
+                    }
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-xs font-semibold hover:bg-[#EAB344] disabled:opacity-60"
+                  >
+                    <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                    {saving ? 'Guardando...' : 'Guardar datos de Factura Electrónica'}
+                  </button>
+                  {sectionFeedback?.section === 'eb' && (
+                    <span
+                      data-testid="admin-eb-feedback"
+                      aria-live="polite"
+                      className={`text-xs flex items-center gap-1.5 ${
+                        sectionFeedback.kind === 'ok' ? 'text-[#3E9E6E]' : 'text-red-400'
+                      }`}
+                    >
+                      {sectionFeedback.kind === 'ok' && (
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      {sectionFeedback.text}
+                    </span>
+                  )}
+                </div>
               )}
             </>
           );
@@ -1640,6 +1685,20 @@ export function AdminBrandTab({
           )}
         </div>
 
+        {sectionFeedback?.section === 'media' && (
+          <p
+            aria-live="polite"
+            className={`text-xs flex items-center gap-1.5 ${
+              sectionFeedback.kind === 'ok' ? 'text-[#3E9E6E]' : 'text-red-400'
+            }`}
+          >
+            {sectionFeedback.kind === 'ok' && (
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            )}
+            {sectionFeedback.text}
+          </p>
+        )}
+
         {mediaLibrary.length === 0 ? (
           <p className="text-xs text-[#9AA59F] py-4">
             Aún no hay archivos personalizados en la biblioteca multimedia.
@@ -1679,16 +1738,48 @@ export function AdminBrandTab({
                     {!readOnly && (
                       <button
                         type="button"
+                        disabled={deletingMediaId === asset.id}
                         onClick={async () => {
-                          const res = await tribuApi.adminDeleteMedia(asset.id);
-                          onMediaUpdated(res.mediaLibrary);
-                          if (canWriteToCloud()) {
-                            void recordAdminTombstoneInCloud('media', asset.id);
+                          setDeletingMediaId(asset.id);
+                          setSectionFeedback(null);
+                          try {
+                            const res = await tribuApi.adminDeleteMedia(asset.id);
+                            onMediaUpdated(res.mediaLibrary);
+                            if (Array.isArray(draft.audioTracks)) {
+                              const nextTracks = draft.audioTracks.filter(
+                                (t) => t.id !== asset.id && t.url !== asset.url
+                              );
+                              if (nextTracks.length !== draft.audioTracks.length) {
+                                const nextCfg = { ...draft, audioTracks: nextTracks };
+                                setDraft(nextCfg);
+                                onSiteConfigUpdated(nextCfg);
+                              }
+                            }
+                            if (canWriteToCloud()) {
+                              void recordAdminTombstoneInCloud('media', asset.id);
+                              void deleteCloudMediaByUrl(asset.url);
+                            }
+                            setSectionFeedback({
+                              section: 'media',
+                              kind: 'ok',
+                              text: 'Archivo eliminado definitivamente.',
+                            });
+                          } catch (err) {
+                            setSectionFeedback({
+                              section: 'media',
+                              kind: 'err',
+                              text:
+                                err instanceof Error
+                                  ? err.message
+                                  : 'No se pudo eliminar el archivo.',
+                            });
+                          } finally {
+                            setDeletingMediaId(null);
                           }
                         }}
-                        className="text-red-300 hover:underline"
+                        className="text-red-300 hover:underline disabled:opacity-50"
                       >
-                        Eliminar
+                        {deletingMediaId === asset.id ? 'Eliminando...' : 'Eliminar'}
                       </button>
                     )}
                   </div>

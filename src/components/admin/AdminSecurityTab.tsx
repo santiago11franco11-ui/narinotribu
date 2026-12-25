@@ -44,7 +44,11 @@ interface AdminSecurityTabProps {
   guides: Guide[];
   hasOwnPassword: boolean;
   securityNotifications: SecurityEmailNotification[];
-  onAccountsUpdated: (accounts: AdminAccount[], emails: string[]) => void;
+  onAccountsUpdated: (
+    accounts: AdminAccount[],
+    emails: string[],
+    meta?: { removedEmail?: string }
+  ) => void;
   onInvitationsUpdated?: (invitations: StaffInvitation[]) => void;
   onPasswordUpdated: (payload: {
     hasOwnPassword: boolean;
@@ -271,7 +275,7 @@ export function AdminSecurityTab({
     setStaffActionKey(`remove:${email}`);
     try {
       const res = await tribuApi.adminRemoveAdminEmail(email);
-      onAccountsUpdated(res.adminAccounts, res.adminEmails);
+      onAccountsUpdated(res.adminAccounts, res.adminEmails, { removedEmail: email });
       setStaffSuccess(`Acceso revocado y perfil eliminado para ${email}.`);
     } catch (err) {
       setStaffError(err instanceof Error ? err.message : 'No se pudo revocar el acceso.');

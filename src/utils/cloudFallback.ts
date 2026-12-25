@@ -454,7 +454,7 @@ export async function handleStaticCloudRequest(
     method === 'POST'
   ) {
     return fail(
-      'En este dominio sin servidor Node.js, ingresa o regístrate usando el botón «Continuar con Google».',
+      'En este modo en la nube, ingresa o regístrate usando el botón «Continuar con Google».',
       400
     );
   }

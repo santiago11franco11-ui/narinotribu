@@ -162,7 +162,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
       parsedJson = false;
     }
 
-    // Detect static Cloudflare hosting (no Node.js Express server handling /api/*)
+    // Detect static-only hosting (no Worker or API backend handling /api/*)
     const isHtmlSpaFallback = !parsedJson && /^\s*</.test(rawText);
     const isMissingBootstrap = res.status === 404 && url.startsWith('/api/bootstrap');
     if (res.status === 405 || isHtmlSpaFallback || isMissingBootstrap) {

@@ -49,6 +49,7 @@ import { getSessionToken, tribuApi } from '../utils/api';
 import { isStaticCloudMode } from '../utils/cloudFallback';
 import {
   canWriteToCloud,
+  deleteStaffAccountFromCloud,
   loadOperationalCloudState,
   loadUserProfileFromCloud,
   recordAdminTombstoneInCloud,
@@ -4397,7 +4398,7 @@ export function AdminPage({
           guides={guides}
           hasOwnPassword={overview.hasOwnPassword ?? overview.hasLocalPassword}
           securityNotifications={overview.securityNotifications || []}
-          onAccountsUpdated={(adminAccounts, adminEmails) => {
+          onAccountsUpdated={(adminAccounts, adminEmails, meta) => {
             setOverview((prev) =>
               prev
                 ? {
@@ -4408,6 +4409,9 @@ export function AdminPage({
                 : prev
             );
             if (perms.isPrincipal && canWriteToCloud()) {
+              if (meta?.removedEmail) {
+                void deleteStaffAccountFromCloud(meta.removedEmail).catch(() => {});
+              }
               void syncAdminsRegistryToCloud(adminAccounts, { mode: 'replace' });
             }
           }}

@@ -668,53 +668,7 @@
   ],
   "posts": [],
   "reviews": [],
-  "mediaLibrary": [
-    {
-      "id": "med-975a4e10",
-      "name": "2a890d13-ccc8-4d1c-995d-eaa78ebf7318.png",
-      "kind": "image",
-      "mimeType": "image/png",
-      "sizeBytes": 1960163,
-      "url": "/uploads/9f076a09-9158-4f82-a2eb-d6619e94de10.png",
-      "uploadedAt": "2026-12-02T00:34:49.201Z"
-    },
-    {
-      "id": "med-99a0ea95",
-      "name": "Mascotas aventureras de Nario Tribu 1.png",
-      "kind": "image",
-      "mimeType": "image/png",
-      "sizeBytes": 2937461,
-      "url": "/uploads/14cc3d5e-793a-4d34-aaa5-085e0341042f.png",
-      "uploadedAt": "2026-12-02T00:32:22.395Z"
-    },
-    {
-      "id": "med-4fc13b8e",
-      "name": "2a890d13-ccc8-4d1c-995d-eaa78ebf7318.png",
-      "kind": "image",
-      "mimeType": "image/png",
-      "sizeBytes": 1960163,
-      "url": "/uploads/c22eabba-d7a1-403b-9671-fd1500489901.png",
-      "uploadedAt": "2026-12-02T00:32:04.366Z"
-    },
-    {
-      "id": "med-91a77599",
-      "name": "APEX DANCE SCENE.mp4",
-      "kind": "video",
-      "mimeType": "video/mp4",
-      "sizeBytes": 1092004,
-      "url": "/uploads/bfea61c4-eff5-4707-a5a6-8bfd252cceb0.mp4",
-      "uploadedAt": "2026-12-02T00:31:17.542Z"
-    },
-    {
-      "id": "med-c7a68ba8",
-      "name": "APEX DANCE SCENE.mp4",
-      "kind": "video",
-      "mimeType": "video/mp4",
-      "sizeBytes": 1092004,
-      "url": "/uploads/c2d0298e-5c11-46ad-8d03-6f62c4f1b057.mp4",
-      "uploadedAt": "2026-12-02T00:30:33.862Z"
-    }
-  ],
+  "mediaLibrary": [],
   "siteConfig": {
     "brandName": "Nariño Tribu",
     "logoUrl": "tribu-media://img_mxibqzfo_pi3fvn",
@@ -908,47 +862,10 @@
       "linkedGuideId": null,
       "hasPassword": false,
       "addedAt": "2026-12-09T00:34:28.938Z"
-    },
-    {
-      "email": "qa-territorio@narinotribu.local",
-      "fullName": "QA Territorio",
-      "role": "sub_principal",
-      "active": true,
-      "linkedGuideId": null,
-      "hasPassword": true,
-      "addedAt": "2026-12-11T22:36:06.898Z",
-      "passwordHash": "7089770c5ab9af6d44c51fa2373170bb45004d834335921201717401e025516e",
-      "passwordSalt": "f405ea5062c964978ac080973bd68101"
-    },
-    {
-      "email": "verify.admin@tribu.test",
-      "fullName": "Verificador Temporal",
-      "role": "sub_principal",
-      "active": true,
-      "linkedGuideId": null,
-      "hasPassword": true,
-      "addedAt": "2026-12-11T22:20:11.442Z",
-      "passwordHash": "a0316920eab3be6a27bd0eccc85412c11767072e6f5e11ee3b2daa2e4f82a522",
-      "passwordSalt": "464f1b1c357938ddfd072d9f28643e2a"
-    },
-    {
-      "email": "guia.verify@tribu.test",
-      "fullName": "Líder Verificador",
-      "role": "guia",
-      "active": true,
-      "linkedGuideId": "guide-mateo",
-      "hasPassword": true,
-      "addedAt": "2026-12-15T04:44:11.252Z",
-      "updatedAt": "2026-12-15T04:44:11.252Z",
-      "passwordHash": "9c1921b345e0fdc52e5081a68e53e67d0a969fea7cf1cc5007fc225863fda209",
-      "passwordSalt": "75e7369b56de13866104da378e7bb7ee"
     }
   ],
   "adminEmails": [
-    "santiago11franco11@gmail.com",
-    "qa-territorio@narinotribu.local",
-    "verify.admin@tribu.test",
-    "guia.verify@tribu.test"
+    "santiago11franco11@gmail.com"
   ],
   "securityNotifications": [],
   "staffAccessRequests": [],
@@ -1939,7 +1856,13 @@
     "reservations": [],
     "orders": [],
     "inquiries": [],
-    "media": [],
+    "media": [
+      "med-975a4e10",
+      "med-99a0ea95",
+      "med-4fc13b8e",
+      "med-91a77599",
+      "med-c7a68ba8"
+    ],
     "expeditions": [],
     "guides": [],
     "products": [],
@@ -1950,5 +1873,10 @@
     "purchaseCount": 1,
     "invoiceCount": 1
   },
-  "contentUpdatedAt": {}
+  "contentUpdatedAt": {},
+  "revokedAdminEmails": [
+    "qa-territorio@narinotribu.local",
+    "verify.admin@tribu.test",
+    "guia.verify@tribu.test"
+  ]
 }

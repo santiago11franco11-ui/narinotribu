@@ -56,7 +56,7 @@ class AndeanSoundEngine {
       volume: this.volume,
       tracks: this.tracks,
       currentTrackIndex: this.currentTrackIndex,
-      mode: this.tracks.length > 0 ? 'custom' : 'procedural',
+      mode: this.mode,
     };
   }
 
@@ -252,28 +252,53 @@ class AndeanSoundEngine {
     this.freqData = null;
   }
 
-  private async playCustomTrackAt(index: number): Promise<void> {
-    const track = this.tracks[index % this.tracks.length];
-    if (!track) {
+  private async playCustomTrackAt(index: number, triedUrls?: Set<string>): Promise<void> {
+    const total = this.tracks.length;
+    if (total === 0) {
       await this.startProcedural();
       return;
     }
+    const normalizedIdx = ((index % total) + total) % total;
+    const track = this.tracks[normalizedIdx];
+    const attempted = triedUrls ?? new Set<string>();
+    if (!track || !track.url || attempted.has(track.url)) {
+      await this.startProcedural();
+      return;
+    }
+    attempted.add(track.url);
 
     this.cleanupAudioNodes();
-    this.currentTrackIndex = index % this.tracks.length;
+    this.currentTrackIndex = normalizedIdx;
     this.mode = 'custom';
 
     const audio = new Audio();
     audio.crossOrigin = 'anonymous';
     audio.src = track.url;
     audio.preload = 'auto';
-    audio.loop = this.tracks.length === 1;
+    audio.loop = total === 1;
+
+    let fellBack = false;
+    const fallbackToNextOrProcedural = () => {
+      if (fellBack) return;
+      fellBack = true;
+      const nextIdx = (normalizedIdx + 1) % total;
+      if (total > 1 && attempted.size < total) {
+        void this.playCustomTrackAt(nextIdx, attempted);
+      } else {
+        void this.startProcedural();
+      }
+    };
 
     audio.onended = () => {
       if (!this.playing) return;
       if (this.tracks.length > 1) {
         void this.playCustomTrackAt((this.currentTrackIndex + 1) % this.tracks.length);
       }
+    };
+
+    audio.onerror = () => {
+      if (this.audioEl !== audio) return;
+      fallbackToNextOrProcedural();
     };
 
     const AudioCtx =
@@ -314,10 +339,18 @@ class AndeanSoundEngine {
     this.audioEl = audio;
     try {
       await audio.play();
-      this.playing = true;
-    } catch {
-      this.cleanupAudioNodes();
-      this.playing = false;
+      if (!fellBack) {
+        this.playing = true;
+      }
+    } catch (err) {
+      const errName = err && typeof err === 'object' && 'name' in err ? String(err.name) : '';
+      if (errName === 'NotAllowedError') {
+        this.cleanupAudioNodes();
+        this.playing = false;
+      } else {
+        fallbackToNextOrProcedural();
+        return;
+      }
     }
     this.emit();
   }

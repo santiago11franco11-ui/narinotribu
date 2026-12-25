@@ -29,6 +29,7 @@ import {
   loadMyStaffInvitationsFromCloud,
   loadOperationalCloudState,
   loadStaffInvitationsFromCloud,
+  recordAdminTombstoneInCloud,
   saveBlockedDocumentToCloud,
   saveInquiryToCloud,
   saveReservationToCloud,
@@ -964,7 +965,9 @@ export async function handleStaticCloudExtraRequest(
 
   const mediaDeleteMatch = path.match(/^\/api\/admin\/media\/([^/]+)$/);
   if (mediaDeleteMatch && method === 'DELETE') {
-    await deleteSiteMediaFromCloud(decodeURIComponent(mediaDeleteMatch[1]));
+    const mediaId = decodeURIComponent(mediaDeleteMatch[1]);
+    await deleteSiteMediaFromCloud(mediaId);
+    await recordAdminTombstoneInCloud('media', mediaId);
     return ok({ mediaLibrary: [] });
   }
 
