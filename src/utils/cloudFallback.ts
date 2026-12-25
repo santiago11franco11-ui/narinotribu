@@ -70,6 +70,7 @@ import {
   normalizeGuidePrivateRates,
   normalizeGuideSpecialties,
   PRIVATE_GUIDE_VIATICOS_NOTICE,
+  validateMemberProfileInput,
   validatePrivateGuideBookingInput,
   validateReservationPaymentReceipt,
 } from './tribuLogic';
@@ -464,77 +465,67 @@ export async function handleStaticCloudRequest(
     if (!user || !auth.currentUser) {
       return fail('Inicia sesión con Google para guardar tu perfil y consentimiento.', 401);
     }
-    const signedAt = new Date().toISOString();
-    const docType = String(body.documentType || user.documentType || 'C.C.');
-    const docId = String(body.documentId || user.documentId || '').trim();
-    const docIssue = String(body.documentIssuePlace || user.documentIssuePlace || '').trim();
-    const birthDate = String(body.birthDate || user.birthDate || '').trim();
-    const ageNum = Number(body.age || user.age || 0) || 18;
-    const fullName = String(body.fullName || user.fullName || '').trim();
-    const gender = String(body.gender || user.gender || 'Prefiero no decirlo') as MemberUser['gender'];
-    const city = String(body.city || user.city || 'Pasto, Nariño').trim();
-    const phone = String(body.phone || user.phone || '').trim();
-    const eps = String(body.eps || user.eps || '').trim();
-    const bloodType = String(body.bloodType || user.bloodType || 'O+') as MemberUser['bloodType'];
-    const medicalConditions = String(body.medicalConditions || 'Ninguna').trim();
-    const emergencyContactName = String(
-      body.emergencyContactName || user.emergencyContactName || ''
-    ).trim();
-    const emergencyPhone = String(body.emergencyPhone || user.emergencyPhone || '').trim();
-    const nationality = String(body.nationality || user.nationality || 'Colombia').trim();
-    const consentSignatureDataUrl = String(
-      body.consentSignatureDataUrl || user.consentSignatureDataUrl || ''
-    );
+    const validation = validateMemberProfileInput({
+      fullName: String(body.fullName || user.fullName || ''),
+      documentType: String(body.documentType || user.documentType || 'C.C.'),
+      documentId: String(body.documentId || user.documentId || ''),
+      documentIssuePlace: String(body.documentIssuePlace || user.documentIssuePlace || ''),
+      birthDate: String(body.birthDate || user.birthDate || ''),
+      age:
+        typeof body.age === 'number' || typeof body.age === 'string'
+          ? body.age
+          : user.age,
+      gender: String(body.gender || user.gender || 'Prefiero no decirlo'),
+      city: String(body.city || user.city || 'Pasto, Nariño'),
+      email: user.email,
+      phone: String(body.phone || user.phone || ''),
+      eps: String(body.eps || user.eps || ''),
+      bloodType: String(body.bloodType || user.bloodType || 'O+'),
+      medicalConditions: String(body.medicalConditions || 'Ninguna'),
+      emergencyContactName: String(body.emergencyContactName || user.emergencyContactName || ''),
+      emergencyPhone: String(body.emergencyPhone || user.emergencyPhone || ''),
+      nationality: String(body.nationality || user.nationality || 'Colombia'),
+      consentSignatureDataUrl: String(
+        body.consentSignatureDataUrl || user.consentSignatureDataUrl || ''
+      ),
+      consentAccepted: body.consentAccepted === true,
+    });
+    if (Object.keys(validation.errors).length > 0) {
+      const firstMsg =
+        validation.errors.consentSignatureDataUrl ||
+        validation.errors.consentAccepted ||
+        'Completa todos los campos obligatorios antes de guardar tu registro.';
+      return fail(firstMsg, 400, validation.errors);
+    }
 
+    const signedAt = new Date().toISOString();
+    const { normalized } = validation;
     const consentVersions = appendConsentVersionHistory({
       existingVersions: user.consentVersions,
       previousUserSnapshot: user,
-      newProfile: {
-        fullName,
-        documentType: docType as NonNullable<MemberUser['documentType']>,
-        documentId: docId,
-        documentIssuePlace: docIssue,
-        birthDate,
-        age: ageNum,
-        gender: gender || 'Prefiero no decirlo',
-        city,
-        phone,
-        eps,
-        bloodType: bloodType || 'O+',
-        medicalConditions,
-        emergencyContactName,
-        emergencyPhone,
-        nationality,
-        consentSignatureDataUrl,
-      },
+      newProfile: normalized,
       email: user.email,
       signedAt,
     });
 
     const updated: MemberUser = {
       ...user,
-      fullName,
-      documentType: docType as MemberUser['documentType'],
-      documentId: docId,
-      documentIssuePlace: docIssue,
-      birthDate,
-      age: ageNum,
-      gender,
-      city,
-      phone,
-      eps,
-      bloodType,
-      medicalConditions,
-      emergencyContactName,
-      emergencyPhone,
-      nationality,
+      ...normalized,
       profileCompleted: true,
       consentAcceptedAt: signedAt,
-      consentSignatureDataUrl,
       consentVersions,
     };
 
-    await saveUserProfileToCloud(updated);
+    try {
+      await saveUserProfileToCloud(updated, { strict: true });
+    } catch (err) {
+      return fail(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo guardar tu perfil y consentimiento en la nube.',
+        503
+      );
+    }
     return ok({ user: updated });
   }
 
@@ -725,7 +716,14 @@ export async function handleStaticCloudRequest(
       paymentChannel: body.paymentChannel as Reservation['paymentChannel'],
       bookingCategory: 'expedition',
     };
-    await saveReservationToCloud(reservation);
+    try {
+      await saveReservationToCloud(reservation, { strict: true });
+    } catch (err) {
+      return fail(
+        err instanceof Error ? err.message : 'No se pudo guardar la reserva en la nube.',
+        503
+      );
+    }
     return ok({ reservation, expedition: exp }, 201);
   }
 
@@ -836,7 +834,14 @@ export async function handleStaticCloudRequest(
       ...(pricing.addons.length > 0 ? { privateSpecialtyAddons: pricing.addons } : {}),
       viaticosAccepted: true,
     };
-    await saveReservationToCloud(reservation);
+    try {
+      await saveReservationToCloud(reservation, { strict: true });
+    } catch (err) {
+      return fail(
+        err instanceof Error ? err.message : 'No se pudo guardar la contratación en la nube.',
+        503
+      );
+    }
     return ok({ reservation }, 201);
   }
 
@@ -847,6 +852,9 @@ export async function handleStaticCloudRequest(
       return fail('Inicia sesión con Google para confirmar tu pedido.', 401);
     }
     const items = Array.isArray(body.items) ? (body.items as Order['items']) : [];
+    if (items.length === 0) {
+      return fail('Tu carrito está vacío. Agrega al menos un producto antes de confirmar.', 400);
+    }
     const cartItems = items.map((item) => ({
       ...item,
       imageUrl: '',
@@ -861,6 +869,12 @@ export async function handleStaticCloudRequest(
         : typeof body.paymentReceiptCloudUrl === 'string' && body.paymentReceiptCloudUrl.trim()
         ? body.paymentReceiptCloudUrl.trim()
         : undefined;
+    if (paymentMethod === 'Transferencia bancaria') {
+      const check = validateReservationPaymentReceipt({ url: orderReceiptUrl || '', kind: 'image' });
+      if (!check.ok) {
+        return fail(check.error || 'Debes subir el comprobante de pago antes de confirmar el pedido.', 400);
+      }
+    }
     const orderCloudReceiptUrl =
       typeof body.paymentReceiptCloudUrl === 'string' &&
       (isCloudReceiptRef(body.paymentReceiptCloudUrl) || isCloudMediaRef(body.paymentReceiptCloudUrl))
@@ -891,7 +905,14 @@ export async function handleStaticCloudRequest(
       paymentReceiptCloudUrl: orderCloudReceiptUrl,
       paymentChannel: body.paymentChannel as Order['paymentChannel'],
     };
-    await saveOrderToCloud(order);
+    try {
+      await saveOrderToCloud(order, { strict: true });
+    } catch (err) {
+      return fail(
+        err instanceof Error ? err.message : 'No se pudo guardar el pedido en la nube.',
+        503
+      );
+    }
     return ok({ order }, 201);
   }
 

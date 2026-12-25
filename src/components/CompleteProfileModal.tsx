@@ -804,6 +804,17 @@ export function CompleteProfileModal({
               )}
             </div>
 
+            {errors.general && (
+              <p
+                role="alert"
+                data-testid="complete-profile-error-footer"
+                className="text-xs text-red-300 bg-red-950/45 border border-red-500/40 rounded-lg px-3.5 py-2.5 flex items-start gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{errors.general}</span>
+              </p>
+            )}
+
             <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-[#F3EFE6]/10">
               {!mandatory && onClose && (
                 <button

@@ -948,22 +948,33 @@ export function CartDrawer({
                 Continuar al envío
               </button>
             ) : (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setStep('cart')}
-                  className="px-4 py-3 rounded-lg border border-[#F3EFE6]/15 text-sm font-medium text-[#F3EFE6] hover:bg-[#181F1C]"
-                >
-                  Volver
-                </button>
-                <button
-                  type="submit"
-                  form="checkout-form"
-                  disabled={submitting || receiptUploading}
-                  className="flex-1 py-3 px-4 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-sm font-semibold hover:bg-[#EAB344] disabled:opacity-60 transition-colors"
-                >
-                  {submitting ? 'Confirmando...' : 'Confirmar pedido'}
-                </button>
+              <div className="space-y-2.5">
+                {errors.general && (
+                  <p
+                    role="alert"
+                    data-testid="cart-submit-error"
+                    className="text-xs text-red-300 bg-red-950/45 border border-red-500/40 rounded-lg px-3 py-2"
+                  >
+                    {errors.general}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStep('cart')}
+                    className="px-4 py-3 rounded-lg border border-[#F3EFE6]/15 text-sm font-medium text-[#F3EFE6] hover:bg-[#181F1C]"
+                  >
+                    Volver
+                  </button>
+                  <button
+                    type="submit"
+                    form="checkout-form"
+                    disabled={submitting || receiptUploading}
+                    className="flex-1 py-3 px-4 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-sm font-semibold hover:bg-[#EAB344] disabled:opacity-60 transition-colors"
+                  >
+                    {submitting ? 'Confirmando...' : 'Confirmar pedido'}
+                  </button>
+                </div>
               </div>
             )}
           </div>

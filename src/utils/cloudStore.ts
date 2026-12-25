@@ -978,14 +978,79 @@ function normalizeImageInputDataUrl(rawDataOrBase64: string, mimeType: string): 
   return `data:${safeMime};base64,${clean}`;
 }
 
-export async function saveUserProfileToCloud(user: MemberUser): Promise<void> {
+function mapFirestoreSaveError(error: unknown, fallbackLabel: string): string {
+  const code =
+    typeof error === 'object' && error && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  const message = error instanceof Error ? error.message : String(error || '');
+  const lower = `${code} ${message}`.toLowerCase();
+  if (lower.includes('resource-exhausted') || lower.includes('quota')) {
+    return `La base de datos en la nube alcanzó su límite temporal de escritura. Intenta de nuevo en unos minutos al guardar ${fallbackLabel}.`;
+  }
+  if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
+    return `No se tienen permisos para guardar ${fallbackLabel} en la nube. Cierra sesión, vuelve a ingresar con Google e inténtalo de nuevo.`;
+  }
+  if (lower.includes('exceeds the maximum allowed size') || lower.includes('larger than')) {
+    return `Los datos de ${fallbackLabel} superan el tamaño máximo permitido (1 MB). Intenta con una firma o archivo más liviano.`;
+  }
+  if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+    return `Sin conexión con la base de datos en la nube. Verifica tu internet e intenta guardar ${fallbackLabel} nuevamente.`;
+  }
+  return `No se pudo guardar ${fallbackLabel} en la nube. Intenta nuevamente.`;
+}
+
+export async function saveUserProfileToCloud(
+  user: MemberUser,
+  options?: { strict?: boolean }
+): Promise<void> {
+  const strict = Boolean(options?.strict);
   const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.uid || !fbUser.emailVerified) return;
+  if (!fbUser || !fbUser.uid) {
+    if (strict) {
+      throw new Error(
+        'Tu sesión con Google no está activa. Vuelve a iniciar sesión e inténtalo de nuevo.'
+      );
+    }
+    return;
+  }
+  if (!fbUser.emailVerified) {
+    if (strict) {
+      throw new Error(
+        'Verifica tu correo electrónico de Google antes de guardar tu perfil y consentimiento.'
+      );
+    }
+    return;
+  }
   const targetUid = sanitizeDocId(fbUser.uid, 'user');
-  const payload = buildUserProfilePayload(user, targetUid, new Date().toISOString());
+  const userDocRef = doc(db, 'users', targetUid);
+  const updatedAtIso = new Date().toISOString();
+  const payload = buildUserProfilePayload(user, targetUid, updatedAtIso);
   try {
-    await setDoc(doc(db, 'users', targetUid), payload);
+    await setDoc(userDocRef, payload);
   } catch (error) {
+    const code =
+      typeof error === 'object' && error && 'code' in error
+        ? String((error as { code?: unknown }).code || '')
+        : '';
+    if (code === 'permission-denied') {
+      try {
+        const existingSnap = await getDoc(userDocRef);
+        if (existingSnap.exists()) {
+          const existingRole =
+            existingSnap.data()?.role === 'admin' ? 'admin' : 'member';
+          if (existingRole !== payload.role) {
+            await setDoc(userDocRef, { ...payload, role: existingRole });
+            return;
+          }
+        }
+      } catch {
+        // Fall through to report the original error clearly.
+      }
+    }
+    if (strict) {
+      throw new Error(mapFirestoreSaveError(error, 'tu perfil y consentimiento'));
+    }
     console.warn('No se pudo guardar el perfil de usuario en Firestore:', error);
   }
 }
@@ -1144,9 +1209,24 @@ export function useResolvedReceiptUrl(
   };
 }
 
-export async function saveReservationToCloud(reservation: Reservation): Promise<void> {
+export async function saveReservationToCloud(
+  reservation: Reservation,
+  options?: { strict?: boolean }
+): Promise<void> {
+  const strict = Boolean(options?.strict);
   const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.uid || !fbUser.emailVerified) return;
+  if (!fbUser || !fbUser.uid) {
+    if (strict) {
+      throw new Error('Tu sesión con Google no está activa. Vuelve a iniciar sesión e inténtalo de nuevo.');
+    }
+    return;
+  }
+  if (!fbUser.emailVerified) {
+    if (strict) {
+      throw new Error('Verifica tu correo electrónico de Google antes de confirmar la reserva.');
+    }
+    return;
+  }
   const enriched: Reservation = {
     ...reservation,
     firebaseUid: reservation.firebaseUid || fbUser.uid,
@@ -1159,13 +1239,31 @@ export async function saveReservationToCloud(reservation: Reservation): Promise<
   try {
     await setDoc(doc(db, 'reservations', docId), payload);
   } catch (error) {
+    if (strict) {
+      throw new Error(mapFirestoreSaveError(error, 'la reserva'));
+    }
     console.warn(`No se pudo guardar la reserva ${docId} en Firestore:`, error);
   }
 }
 
-export async function saveOrderToCloud(order: Order): Promise<void> {
+export async function saveOrderToCloud(
+  order: Order,
+  options?: { strict?: boolean }
+): Promise<void> {
+  const strict = Boolean(options?.strict);
   const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.uid || !fbUser.emailVerified) return;
+  if (!fbUser || !fbUser.uid) {
+    if (strict) {
+      throw new Error('Tu sesión con Google no está activa. Vuelve a iniciar sesión e inténtalo de nuevo.');
+    }
+    return;
+  }
+  if (!fbUser.emailVerified) {
+    if (strict) {
+      throw new Error('Verifica tu correo electrónico de Google antes de confirmar el pedido.');
+    }
+    return;
+  }
   const enriched: Order = {
     ...order,
     firebaseUid: order.firebaseUid || fbUser.uid,
@@ -1174,6 +1272,9 @@ export async function saveOrderToCloud(order: Order): Promise<void> {
   try {
     await setDoc(doc(db, 'orders', docId), payload);
   } catch (error) {
+    if (strict) {
+      throw new Error(mapFirestoreSaveError(error, 'el pedido'));
+    }
     console.warn(`No se pudo guardar el pedido ${docId} en Firestore:`, error);
   }
 }

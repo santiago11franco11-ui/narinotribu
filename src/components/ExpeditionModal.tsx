@@ -3832,6 +3832,16 @@ export function ExpeditionModal({
                               </div>
                             </div>
 
+                            {errors.general && (
+                              <p
+                                role="alert"
+                                data-testid="reservation-submit-error"
+                                className="text-xs text-red-300 bg-red-950/45 border border-red-500/40 rounded-lg px-3.5 py-2.5"
+                              >
+                                {errors.general}
+                              </p>
+                            )}
+
                             <button
                               type="submit"
                               data-testid="confirm-reservation-submit"

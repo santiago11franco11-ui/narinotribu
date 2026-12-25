@@ -28,6 +28,7 @@ import {
   normalizeDeletedRecordIds,
   type DeletedRecordIds,
 } from '../src/utils/cloudSyncHelpers.ts';
+import { computeReservationPaymentSummary } from '../src/utils/paymentLedger.ts';
 import { evaluateReservationQrCheckIn } from '../src/utils/qrCheckInLogic.ts';
 import {
   EXPECTED_PAYMENT_PHONE,
@@ -74,10 +75,12 @@ import type {
   MediaAsset,
   MemberUser,
   Order,
+  PaymentEntryKind,
   PostComment,
   Product,
   ReceiptValidationSummary,
   Reservation,
+  ReservationEmailRecord,
   ReservationPaymentEntry,
   SiteConfig,
   StaffInvitation,
@@ -1190,27 +1193,42 @@ export default {
         const id = decodeURIComponent(resAddPayMatch[1]);
         const target = db.reservations.find((r) => r.id === id);
         if (!target) return fail('Reserva no encontrada.', 404);
+        const receiptUrlRaw =
+          typeof body.paymentReceiptUrl === 'string' && body.paymentReceiptUrl.trim()
+            ? body.paymentReceiptUrl.trim()
+            : typeof body.receiptUrl === 'string' && body.receiptUrl.trim()
+            ? body.receiptUrl.trim()
+            : undefined;
+        const receiptCloudRaw =
+          typeof body.paymentReceiptCloudUrl === 'string' && body.paymentReceiptCloudUrl.trim()
+            ? body.paymentReceiptCloudUrl.trim()
+            : typeof body.receiptCloudUrl === 'string' && body.receiptCloudUrl.trim()
+            ? body.receiptCloudUrl.trim()
+            : receiptUrlRaw;
+        const prevSummary = computeReservationPaymentSummary(target);
         const entry: ReservationPaymentEntry = {
           id: makeShortId('pay'),
           amountCOP: Math.max(0, Number(body.amountCOP) || 0),
-          sentAt: new Date().toISOString(),
-          kind: 'abono',
+          sentAt: String(body.sentAt || new Date().toISOString()),
+          kind: (body.kind as PaymentEntryKind) || 'abono',
+          paymentOrder: prevSummary.nextPaymentOrder,
+          reference: typeof body.reference === 'string' ? body.reference : undefined,
+          note: typeof body.note === 'string' ? body.note : undefined,
           recordedAt: new Date().toISOString(),
           recordedByEmail: session.user.email,
           source: 'client',
           verificationStatus: 'Pendiente',
           paymentChannel: normalizePaymentChannel(body.paymentChannel) || undefined,
-          receiptUrl: typeof body.paymentReceiptUrl === 'string' ? body.paymentReceiptUrl : undefined,
-          receiptCloudUrl:
-            typeof body.paymentReceiptCloudUrl === 'string'
-              ? body.paymentReceiptCloudUrl
-              : typeof body.paymentReceiptUrl === 'string'
-              ? body.paymentReceiptUrl
-              : undefined,
+          receiptUrl: receiptUrlRaw,
+          receiptCloudUrl: receiptCloudRaw,
+          receiptKind: body.paymentReceiptKind === 'video' ? 'video' : 'image',
+          receiptName:
+            typeof body.paymentReceiptName === 'string' ? body.paymentReceiptName : undefined,
         };
         target.paymentEntries = [...(target.paymentEntries || []), entry];
+        const summary = computeReservationPaymentSummary(target);
         await saveState(env, db);
-        return json({ reservation: target, paymentEntry: entry }, 201);
+        return json({ reservation: target, paymentEntry: entry, summary }, 201);
       }
 
       const resCancelMatch = path.match(/^\/api\/reservations\/([^/]+)\/cancel$/);
@@ -1227,6 +1245,86 @@ export default {
         target.cancelledAt = new Date().toISOString();
         await saveState(env, db);
         return json({ reservation: target, reservations: db.reservations });
+      }
+
+      const resChangeEventMatch = path.match(/^\/api\/reservations\/([^/]+)\/change-event$/);
+      if (resChangeEventMatch && method === 'POST') {
+        if (!session.user) return fail('Inicia sesión.', 401);
+        const id = decodeURIComponent(resChangeEventMatch[1]);
+        const target = db.reservations.find((r) => r.id === id);
+        if (!target) return fail('Reserva no encontrada.', 404);
+        const owns =
+          target.userId === session.user.id ||
+          target.email.toLowerCase() === session.user.email.toLowerCase() ||
+          (target.bookedByEmail &&
+            target.bookedByEmail.toLowerCase() === session.user.email.toLowerCase());
+        if (!session.isAdmin && !owns) {
+          return fail('No tienes permiso para modificar esta reserva.', 403);
+        }
+        if (target.status === 'Cancelada') {
+          return fail('Una reserva cancelada no se puede cambiar de evento.', 400);
+        }
+        const targetExpId = String(
+          body.targetExpeditionId || body.newExpeditionId || body.expeditionId || ''
+        ).trim();
+        const targetExp = db.expeditions.find((e) => e.id === targetExpId);
+        if (!targetExp) return fail('El evento de destino seleccionado no existe.', 404);
+        syncExpeditionSummaryFromDepartures(targetExp);
+        const targetDeps = getExpeditionDepartures(targetExp);
+        const targetDepId = String(
+          body.targetDepartureId || body.newDepartureId || body.departureId || ''
+        ).trim();
+        const targetDep =
+          (targetDepId ? targetDeps.find((d) => d.id === targetDepId) : undefined) ||
+          targetDeps[0];
+        if (!targetDep) {
+          return fail('La fecha seleccionada para el nuevo evento no existe.', 404);
+        }
+        if (targetDep.availableSpots < target.spots) {
+          return fail(
+            `El evento "${targetExp.title}" (${targetDep.dateLabel}) solo tiene ${targetDep.availableSpots} cupos libres y tu reserva es de ${target.spots} cupos.`,
+            400
+          );
+        }
+        const previousTotalCOP = Number(target.totalCOP) || 0;
+        const pricing = calculateReservationPricing(targetExp.priceCOP, target.spots, {
+          travelers: target.travelers || [],
+          tiers: targetExp.groupDiscountTiers,
+          minorDiscountPercent: targetExp.minorDiscountPercent,
+          minorMaxAge: targetExp.minorMaxAge,
+        });
+        const differenceCOP = pricing.totalCOP - previousTotalCOP;
+        const differenceType: 'upgrade' | 'downgrade' | 'equal' =
+          differenceCOP > 0 ? 'upgrade' : differenceCOP < 0 ? 'downgrade' : 'equal';
+        const forfeitedDifferenceCOP = differenceCOP < 0 ? Math.abs(differenceCOP) : 0;
+        const prevSummary = computeReservationPaymentSummary(target);
+        const balanceDueCOP = Math.max(0, pricing.totalCOP - prevSummary.totalAccumulatedCOP);
+
+        target.expeditionId = targetExp.id;
+        target.expeditionTitle = targetExp.title;
+        target.departureId = targetDep.id;
+        target.departureDateISO = targetDep.dateISO || targetExp.dateISO;
+        target.dateLabel = targetDep.dateLabel || targetExp.dateLabel;
+        target.meetingPoint = targetExp.meetingPoint;
+        target.subtotalCOP = pricing.subtotalCOP;
+        target.discountPercent = pricing.discountPercent;
+        target.discountAmountCOP = pricing.discountAmountCOP;
+        target.totalCOP = pricing.totalCOP;
+        target.balanceDueCOP = balanceDueCOP;
+        await saveState(env, db);
+        return json({
+          reservation: target,
+          expeditions: db.expeditions,
+          changePricing: {
+            previousTotalCOP,
+            newTotalCOP: pricing.totalCOP,
+            differenceCOP,
+            differenceType,
+            balanceDueCOP,
+            forfeitedDifferenceCOP,
+            noRefundWarning: differenceType === 'downgrade',
+          },
+        });
       }
 
       // Guide bookings
@@ -1308,11 +1406,34 @@ export default {
       if (path === '/api/orders' && method === 'POST') {
         if (!session.user) return fail('Inicia sesión para confirmar tu pedido.', 401);
         const items = Array.isArray(body.items) ? (body.items as Order['items']) : [];
+        if (items.length === 0) {
+          return fail('Tu carrito está vacío. Agrega al menos un producto antes de confirmar.', 400);
+        }
+        const paymentMethod: Order['paymentMethod'] =
+          body.paymentMethod === 'Contra entrega' ? 'Contra entrega' : 'Transferencia bancaria';
+        const rawReceiptUrl =
+          typeof body.paymentReceiptUrl === 'string' && body.paymentReceiptUrl.trim()
+            ? body.paymentReceiptUrl.trim()
+            : typeof body.paymentReceiptCloudUrl === 'string' && body.paymentReceiptCloudUrl.trim()
+            ? body.paymentReceiptCloudUrl.trim()
+            : undefined;
+        let normalizedReceiptUrl = rawReceiptUrl;
+        if (paymentMethod === 'Transferencia bancaria') {
+          const check = validateReservationPaymentReceipt({
+            url: rawReceiptUrl || '',
+            kind: 'image',
+          });
+          if (!check.ok) {
+            return fail(
+              check.error || 'Debes subir la foto del comprobante de pago antes de confirmar el pedido.',
+              400
+            );
+          }
+          normalizedReceiptUrl = check.normalizedUrl;
+        }
         const totals = calculateCartTotals(
           items.map((item) => ({ ...item, imageUrl: '', maxStock: 99 }))
         );
-        const receiptUrl =
-          typeof body.paymentReceiptUrl === 'string' ? body.paymentReceiptUrl.trim() : undefined;
         const order: Order = {
           id: makeShortId('ord'),
           orderNumber: makePassCode('NT-PED'),
@@ -1320,10 +1441,9 @@ export default {
           customerName: String(body.customerName || session.user.fullName),
           email: String(body.email || session.user.email).toLowerCase(),
           phone: String(body.phone || ''),
-          city: String(body.city || 'Pasto, Nariño'),
-          address: String(body.address || ''),
-          paymentMethod:
-            body.paymentMethod === 'Contra entrega' ? 'Contra entrega' : 'Transferencia bancaria',
+          city: String(body.city || body.shippingCity || 'Pasto, Nariño'),
+          address: String(body.address || body.shippingAddress || ''),
+          paymentMethod,
           items,
           subtotalCOP: totals.subtotalCOP,
           shippingCOP: totals.shippingCOP,
@@ -1331,10 +1451,20 @@ export default {
           paymentStatus: 'Pendiente',
           status: 'Confirmado',
           createdAt: new Date().toISOString(),
-          paymentReceiptUrl: receiptUrl,
-          paymentReceiptCloudUrl: receiptUrl,
+          paymentReceiptUrl: normalizedReceiptUrl,
+          paymentReceiptCloudUrl:
+            typeof body.paymentReceiptCloudUrl === 'string' && body.paymentReceiptCloudUrl.trim()
+              ? body.paymentReceiptCloudUrl.trim()
+              : normalizedReceiptUrl,
           paymentChannel: normalizePaymentChannel(body.paymentChannel) || undefined,
         };
+        for (const item of items) {
+          const prod = db.products.find((p) => p.id === item.productId);
+          if (prod) {
+            const qty = Math.max(0, Math.floor(Number(item.quantity) || 0));
+            prod.stock = Math.max(0, (Number(prod.stock) || 0) - qty);
+          }
+        }
         db.orders.unshift(order);
         await saveState(env, db);
         return json({ order, products: db.products }, 201);
@@ -2069,6 +2199,137 @@ export default {
           r.paymentReceiptCloudUrl = undefined;
           await saveState(env, db);
           return json({ reservation: r, reservations: db.reservations });
+        }
+
+        const resAddAdminPayMatch = path.match(/^\/api\/admin\/reservations\/([^/]+)\/payments$/);
+        if (resAddAdminPayMatch && method === 'POST') {
+          if (!isLeader) return fail('Solo administradores.', 403);
+          const id = decodeURIComponent(resAddAdminPayMatch[1]);
+          const target = db.reservations.find((r) => r.id === id);
+          if (!target) return fail('Reserva no encontrada.', 404);
+          const amountCOP = Math.max(0, Math.round(Number(body.amountCOP) || 0));
+          if (amountCOP <= 0 && body.kind !== 'no_existe_cancelacion') {
+            return fail('Ingresa un valor de pago mayor a $0 COP.', 400);
+          }
+          const prevSummary = computeReservationPaymentSummary(target);
+          const nowIso = new Date().toISOString();
+          const entry: ReservationPaymentEntry = {
+            id: makeShortId('pay'),
+            amountCOP,
+            sentAt: String(body.sentAt || nowIso),
+            kind: (body.kind as PaymentEntryKind) || 'abono',
+            paymentOrder: prevSummary.nextPaymentOrder,
+            reference: typeof body.reference === 'string' ? body.reference : undefined,
+            note: typeof body.note === 'string' ? body.note : undefined,
+            recordedAt: nowIso,
+            recordedByEmail: session.user.email,
+            source: 'admin',
+            verificationStatus: 'Verificado',
+            verifiedAt: nowIso,
+            verifiedByEmail: session.user.email,
+          };
+          const nextEntries = [...(target.paymentEntries || []), entry];
+          target.paymentEntries = nextEntries;
+          const totalPaid = nextEntries
+            .filter((e) => e.verificationStatus !== 'Rechazado' && e.kind !== 'no_existe_cancelacion')
+            .reduce((acc, e) => acc + (Number(e.amountCOP) || 0), 0);
+          target.paidAmountCOP = totalPaid;
+          target.balanceDueCOP = Math.max(0, target.totalCOP - totalPaid);
+          target.lastPaymentKind = entry.kind;
+          if (entry.kind === 'no_existe_cancelacion') {
+            target.status = 'Cancelada';
+          } else if (totalPaid >= target.totalCOP) {
+            target.paymentStatus = 'Verificado';
+            target.status = 'Pagada';
+          }
+          const emailNotification: ReservationEmailRecord = {
+            id: makeShortId('eml'),
+            type: 'payment_verified',
+            toEmail: target.email,
+            subject: `Pago registrado · ${target.code}`,
+            previewText: `Se registró un pago de $${entry.amountCOP.toLocaleString('es-CO')} COP.`,
+            deliveryMode: 'preview',
+            sentAt: nowIso,
+          };
+          target.emailNotifications = [...(target.emailNotifications || []), emailNotification];
+          await saveState(env, db);
+          return json({
+            reservation: target,
+            paymentEntry: entry,
+            reservations: db.reservations,
+            expeditions: db.expeditions,
+            emailNotification,
+          });
+        }
+
+        const resAdminPayEntryMatch = path.match(
+          /^\/api\/admin\/reservations\/([^/]+)\/payments\/([^/]+)$/
+        );
+        if (resAdminPayEntryMatch && method === 'PATCH') {
+          if (!isLeader) return fail('Solo administradores.', 403);
+          const id = decodeURIComponent(resAdminPayEntryMatch[1]);
+          const entryId = decodeURIComponent(resAdminPayEntryMatch[2]);
+          const target = db.reservations.find((r) => r.id === id);
+          if (!target) return fail('Reserva no encontrada.', 404);
+          const action = body.action === 'reject' ? 'reject' : 'verify';
+          const adminEmail = session.user.email;
+          const nowIso = new Date().toISOString();
+          let updatedEntry: ReservationPaymentEntry | undefined;
+          const nextEntries = (target.paymentEntries || []).map((e) => {
+            if (e.id !== entryId) return e;
+            updatedEntry = {
+              ...e,
+              verificationStatus: action === 'verify' ? 'Verificado' : 'Rechazado',
+              verifiedAt: nowIso,
+              verifiedByEmail: adminEmail,
+              ...(typeof body.note === 'string' && body.note.trim() ? { note: body.note.trim() } : {}),
+            };
+            return updatedEntry;
+          });
+          if (!updatedEntry) return fail('Pago no encontrado.', 404);
+          target.paymentEntries = nextEntries;
+          const verifiedPaid = nextEntries
+            .filter((e) => e.verificationStatus === 'Verificado' && e.kind !== 'no_existe_cancelacion')
+            .reduce((acc, e) => acc + (Number(e.amountCOP) || 0), 0);
+          target.paidAmountCOP = verifiedPaid;
+          target.balanceDueCOP = Math.max(0, target.totalCOP - verifiedPaid);
+          if (verifiedPaid >= target.totalCOP) {
+            target.paymentStatus = 'Verificado';
+            target.status = 'Pagada';
+          }
+          await saveState(env, db);
+          return json({
+            reservation: target,
+            paymentEntry: updatedEntry,
+            reservations: db.reservations,
+            expeditions: db.expeditions,
+          });
+        }
+
+        const resAdminReminderMatch = path.match(
+          /^\/api\/admin\/reservations\/([^/]+)\/abono-reminder$/
+        );
+        if (resAdminReminderMatch && method === 'POST') {
+          if (!isLeader) return fail('Solo administradores.', 403);
+          const id = decodeURIComponent(resAdminReminderMatch[1]);
+          const target = db.reservations.find((r) => r.id === id);
+          if (!target) return fail('Reserva no encontrada.', 404);
+          const emailNotification: ReservationEmailRecord = {
+            id: makeShortId('eml'),
+            type: 'abono_8day_reminder',
+            toEmail: target.email,
+            subject: `Recordatorio de saldo · ${target.expeditionTitle}`,
+            previewText: `Recuerda completar el saldo pendiente de tu reserva ${target.code}.`,
+            deliveryMode: 'preview',
+            sentAt: new Date().toISOString(),
+          };
+          target.emailNotifications = [...(target.emailNotifications || []), emailNotification];
+          await saveState(env, db);
+          return json({
+            reservation: target,
+            reservations: db.reservations,
+            emailNotification,
+          });
         }
 
         // Orders admin

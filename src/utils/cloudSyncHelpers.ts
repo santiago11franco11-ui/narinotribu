@@ -1152,9 +1152,25 @@ export function buildUserProfilePayload(
 ): Record<string, unknown> {
   const cleanUid = sanitizeDocId(uid, 'user');
   const safeRole = user.role === 'admin' ? 'admin' : 'member';
-  const versions = safeArray<ConsentVersion>(user.consentVersions, 20).map((v) => ({
+  const rawVersions = safeArray<ConsentVersion>(user.consentVersions, 20);
+  const MAX_TOTAL_SIGNATURE_CHARS = 500000;
+  let remainingSigChars = MAX_TOTAL_SIGNATURE_CHARS;
+  const keepIndices = new Set<number>();
+  for (let i = rawVersions.length - 1; i >= 0; i -= 1) {
+    const sig = optString(rawVersions[i]?.signatureDataUrl, 120000);
+    if (!sig) continue;
+    if (keepIndices.size < 2 || remainingSigChars - sig.length >= 0) {
+      if (remainingSigChars - sig.length >= 0) {
+        keepIndices.add(i);
+        remainingSigChars -= sig.length;
+      }
+    }
+  }
+  const versions = rawVersions.map((v, idx) => ({
     ...v,
-    signatureDataUrl: optString(v.signatureDataUrl, 120000) || undefined,
+    signatureDataUrl: keepIndices.has(idx)
+      ? optString(v.signatureDataUrl, 120000) || undefined
+      : undefined,
   }));
   return stripUndefinedDeep({
     uid: cleanUid,

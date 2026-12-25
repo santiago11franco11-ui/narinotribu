@@ -39,6 +39,7 @@ import {
   syncAdminsRegistryToCloud,
   syncPostsToCloud,
 } from './cloudStore';
+import { computeReservationPaymentSummary } from './paymentLedger';
 import {
   calculateReservationPricing,
   formatDateISOToSpanishLabel,
@@ -415,12 +416,26 @@ export async function handleStaticCloudExtraRequest(
     });
     const target = op.reservations.find((r) => r.id === id);
     if (!target) return fail('Reserva no encontrada.', 404);
+    const receiptUrlRaw =
+      typeof body.paymentReceiptUrl === 'string' && body.paymentReceiptUrl.trim()
+        ? body.paymentReceiptUrl.trim()
+        : typeof body.receiptUrl === 'string' && body.receiptUrl.trim()
+        ? body.receiptUrl.trim()
+        : undefined;
+    const receiptCloudRaw =
+      typeof body.paymentReceiptCloudUrl === 'string' && body.paymentReceiptCloudUrl.trim()
+        ? body.paymentReceiptCloudUrl.trim()
+        : typeof body.receiptCloudUrl === 'string' && body.receiptCloudUrl.trim()
+        ? body.receiptCloudUrl.trim()
+        : receiptUrlRaw;
+    const prevSummary = computeReservationPaymentSummary(target);
     const amountCOP = Math.max(0, Number(body.amountCOP) || 0);
     const entry: ReservationPaymentEntry = {
       id: makeShortId('pay'),
       amountCOP,
       sentAt: String(body.sentAt || new Date().toISOString()),
       kind: (body.kind as PaymentEntryKind) || 'abono',
+      paymentOrder: prevSummary.nextPaymentOrder,
       reference: typeof body.reference === 'string' ? body.reference : undefined,
       note: typeof body.note === 'string' ? body.note : undefined,
       recordedAt: new Date().toISOString(),
@@ -428,15 +443,23 @@ export async function handleStaticCloudExtraRequest(
       source: 'client',
       verificationStatus: 'Pendiente',
       paymentChannel: body.paymentChannel as Reservation['paymentChannel'],
-      receiptUrl: typeof body.receiptUrl === 'string' ? body.receiptUrl : undefined,
-      receiptCloudUrl: typeof body.receiptUrl === 'string' ? body.receiptUrl : undefined,
+      receiptUrl: receiptUrlRaw,
+      receiptCloudUrl: receiptCloudRaw,
+      receiptKind: body.paymentReceiptKind === 'video' ? 'video' : 'image',
+      receiptName:
+        typeof body.paymentReceiptName === 'string' ? body.paymentReceiptName : undefined,
     };
     const updated: Reservation = {
       ...target,
       paymentEntries: [...(target.paymentEntries || []), entry],
     };
-    await saveReservationToCloud(updated);
-    return ok({ reservation: updated, paymentEntry: entry }, 201);
+    const summary = computeReservationPaymentSummary(updated);
+    try {
+      await saveReservationToCloud(updated, { strict: true });
+    } catch (err) {
+      return fail(err instanceof Error ? err.message : 'No se pudo guardar el abono en la nube.', 503);
+    }
+    return ok({ reservation: updated, paymentEntry: entry, summary }, 201);
   }
 
   const resCancelMatch = path.match(/^\/api\/reservations\/([^/]+)\/cancel$/);
@@ -456,7 +479,11 @@ export async function handleStaticCloudExtraRequest(
       cancellationReason: String(body.reason || 'Cancelada por el caminante'),
       cancelledAt: new Date().toISOString(),
     };
-    await saveReservationToCloud(updated);
+    try {
+      await saveReservationToCloud(updated, { strict: true });
+    } catch (err) {
+      return fail(err instanceof Error ? err.message : 'No se pudo cancelar la reserva en la nube.', 503);
+    }
     return ok({
       reservation: updated,
       reservations: op.reservations.map((r) => (r.id === id ? updated : r)),
@@ -474,37 +501,63 @@ export async function handleStaticCloudExtraRequest(
     ]);
     const target = op.reservations.find((r) => r.id === id);
     if (!target) return fail('Reserva no encontrada.', 404);
-    const newExpId = String(body.newExpeditionId || body.expeditionId || '').trim();
+    const newExpId = String(
+      body.targetExpeditionId || body.newExpeditionId || body.expeditionId || ''
+    ).trim();
     const exp = state.expeditions.find((e) => e.id === newExpId);
-    if (!exp) return fail('Expedición destino no encontrada.', 404);
+    if (!exp) return fail('El evento de destino seleccionado no existe.', 404);
     const departures = getExpeditionDepartures(exp);
-    const dep =
-      departures.find((d) => d.id === String(body.newDepartureId || body.departureId || '')) ||
-      departures[0];
+    const depId = String(
+      body.targetDepartureId || body.newDepartureId || body.departureId || ''
+    ).trim();
+    const dep = (depId ? departures.find((d) => d.id === depId) : undefined) || departures[0];
+    if (!dep) return fail('La fecha seleccionada para el nuevo evento no existe.', 404);
+    const previousTotalCOP = Number(target.totalCOP) || 0;
     const pricing = calculateReservationPricing(exp.priceCOP, target.spots, {
       travelers: target.travelers || [],
       tiers: exp.groupDiscountTiers,
       minorDiscountPercent: exp.minorDiscountPercent,
       minorMaxAge: exp.minorMaxAge,
     });
+    const differenceCOP = pricing.totalCOP - previousTotalCOP;
+    const differenceType: 'upgrade' | 'downgrade' | 'equal' =
+      differenceCOP > 0 ? 'upgrade' : differenceCOP < 0 ? 'downgrade' : 'equal';
+    const forfeitedDifferenceCOP = differenceCOP < 0 ? Math.abs(differenceCOP) : 0;
+    const prevSummary = computeReservationPaymentSummary(target);
+    const paidSoFar = prevSummary.totalAccumulatedCOP;
+    const balanceDueCOP = Math.max(0, pricing.totalCOP - paidSoFar);
     const updated: Reservation = {
       ...target,
       expeditionId: exp.id,
       expeditionTitle: exp.title,
-      departureId: dep?.id,
-      departureDateISO: dep?.dateISO || exp.dateISO,
-      dateLabel: dep?.dateLabel || exp.dateLabel,
+      departureId: dep.id,
+      departureDateISO: dep.dateISO || exp.dateISO,
+      dateLabel: dep.dateLabel || exp.dateLabel,
       meetingPoint: exp.meetingPoint,
       subtotalCOP: pricing.subtotalCOP,
       discountPercent: pricing.discountPercent,
       discountAmountCOP: pricing.discountAmountCOP,
       totalCOP: pricing.totalCOP,
+      balanceDueCOP,
     };
-    await saveReservationToCloud(updated);
+    try {
+      await saveReservationToCloud(updated, { strict: true });
+    } catch (err) {
+      return fail(err instanceof Error ? err.message : 'No se pudo guardar el cambio de evento en la nube.', 503);
+    }
     return ok({
       reservation: updated,
       reservations: op.reservations.map((r) => (r.id === id ? updated : r)),
       expeditions: state.expeditions,
+      changePricing: {
+        previousTotalCOP,
+        newTotalCOP: pricing.totalCOP,
+        differenceCOP,
+        differenceType,
+        balanceDueCOP,
+        forfeitedDifferenceCOP,
+        noRefundWarning: differenceType === 'downgrade',
+      },
     });
   }
 
@@ -759,7 +812,11 @@ export async function handleStaticCloudExtraRequest(
       paymentEntries: nextEntries,
       ...(totalPaid >= target.totalCOP ? { paymentStatus: 'Verificado', status: 'Pagada' } : {}),
     };
-    await saveReservationToCloud(updated);
+    try {
+      await saveReservationToCloud(updated, { strict: true });
+    } catch (err) {
+      return fail(err instanceof Error ? err.message : 'No se pudo registrar el pago en la nube.', 503);
+    }
     return ok({
       reservation: updated,
       paymentEntry: entry,
@@ -808,7 +865,11 @@ export async function handleStaticCloudExtraRequest(
       paymentEntries: nextEntries,
       ...(verifiedPaid >= target.totalCOP ? { paymentStatus: 'Verificado', status: 'Pagada' } : {}),
     };
-    await saveReservationToCloud(updated);
+    try {
+      await saveReservationToCloud(updated, { strict: true });
+    } catch (err) {
+      return fail(err instanceof Error ? err.message : 'No se pudo actualizar el pago en la nube.', 503);
+    }
     return ok({
       reservation: updated,
       paymentEntry: updatedEntry,
@@ -835,7 +896,11 @@ export async function handleStaticCloudExtraRequest(
       ...target,
       emailNotifications: [...(target.emailNotifications || []), emailNotification],
     };
-    await saveReservationToCloud(updated);
+    try {
+      await saveReservationToCloud(updated, { strict: true });
+    } catch (err) {
+      return fail(err instanceof Error ? err.message : 'No se pudo guardar el recordatorio en la nube.', 503);
+    }
     return ok({
       reservation: updated,
       reservations: op.reservations.map((r) => (r.id === id ? updated : r)),
