@@ -319,11 +319,13 @@ export function QrPassCard({
           })
         ).asset;
 
-      const cloudUrl = await uploadReceiptToCloudMedia(
-        prepared.dataBase64,
-        prepared.filename,
-        prepared.mimeType
-      );
+      const cloudUrl = isCloudReceiptRef(uploadedAsset.url)
+        ? uploadedAsset.url
+        : await uploadReceiptToCloudMedia(
+            prepared.dataBase64,
+            prepared.filename,
+            prepared.mimeType
+          );
 
       const result = await tribuApi.submitAdditionalReservationPayment(reservation.id, {
         paymentReceiptUrl: uploadedAsset.url,

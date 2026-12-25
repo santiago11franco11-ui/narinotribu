@@ -56,7 +56,8 @@ import {
   uploadReceiptToCloudMedia,
 } from './cloudStore';
 import { handleStaticCloudExtraRequest } from './cloudFallbackExtras';
-import { sanitizeDocId } from './cloudSyncHelpers';
+import { EXPECTED_PAYMENT_PHONE } from './receiptValidation';
+import { isCloudMediaRef, isCloudReceiptRef, sanitizeDocId } from './cloudSyncHelpers';
 import {
   appendConsentVersionHistory,
   calculateCartTotals,
@@ -70,6 +71,7 @@ import {
   normalizeGuideSpecialties,
   PRIVATE_GUIDE_VIATICOS_NOTICE,
   validatePrivateGuideBookingInput,
+  validateReservationPaymentReceipt,
 } from './tribuLogic';
 
 let staticCloudMode = false;
@@ -604,17 +606,21 @@ export async function handleStaticCloudRequest(
     let asset: MediaAsset | undefined;
     if (saveOnValid && dataBase64) {
       const ref = await uploadReceiptToCloudMedia(dataBase64, filename, mimeType);
-      if (ref) {
-        asset = {
-          id: makeShortId('rcp'),
-          name: filename,
-          kind: 'image',
-          mimeType,
-          sizeBytes: Math.round((dataBase64.length * 3) / 4),
-          url: ref,
-          uploadedAt: new Date().toISOString(),
-        };
+      if (!ref) {
+        return fail(
+          'No se pudo guardar la foto del comprobante en la nube. Verifica tu conexión, que la imagen pese menos de 5 MB y que tu sesión con Google siga activa.',
+          400
+        );
       }
+      asset = {
+        id: makeShortId('rcp'),
+        name: filename,
+        kind: 'image',
+        mimeType,
+        sizeBytes: Math.round((dataBase64.length * 3) / 4),
+        url: ref,
+        uploadedAt: new Date().toISOString(),
+      };
     }
     const validation: ReceiptValidationSummary = {
       ok: true,
@@ -626,6 +632,7 @@ export async function handleStaticCloudRequest(
       abonoAllowed: totalCOP >= 120000,
       remainingBalanceCOP: 0,
       destinationMatches: true,
+      destinationPhone: EXPECTED_PAYMENT_PHONE,
       selectedChannel: body.selectedChannel as ReceiptValidationSummary['selectedChannel'],
       reasons: [],
       validatedAt: new Date().toISOString(),
@@ -655,7 +662,33 @@ export async function handleStaticCloudRequest(
       minorDiscountPercent: exp.minorDiscountPercent,
       minorMaxAge: exp.minorMaxAge,
     });
-    const receiptUrl = typeof body.paymentReceiptUrl === 'string' ? body.paymentReceiptUrl : undefined;
+    const rawReceiptUrl =
+      typeof body.paymentReceiptUrl === 'string' && body.paymentReceiptUrl.trim()
+        ? body.paymentReceiptUrl.trim()
+        : typeof body.paymentReceiptCloudUrl === 'string' && body.paymentReceiptCloudUrl.trim()
+        ? body.paymentReceiptCloudUrl.trim()
+        : '';
+    const receiptCheck = validateReservationPaymentReceipt({
+      url: rawReceiptUrl,
+      kind: typeof body.paymentReceiptKind === 'string' ? body.paymentReceiptKind : 'image',
+    });
+    if (!receiptCheck.ok) {
+      return fail(
+        receiptCheck.error || 'URL de comprobante de pago no permitida. Sube la foto desde el formulario.',
+        400,
+        { paymentReceipt: receiptCheck.error || 'Sube un comprobante válido.' }
+      );
+    }
+    const receiptUrl = receiptCheck.normalizedUrl;
+    const rawCloudReceipt =
+      typeof body.paymentReceiptCloudUrl === 'string' ? body.paymentReceiptCloudUrl.trim() : '';
+    const receiptCloudUrl =
+      rawCloudReceipt && (isCloudReceiptRef(rawCloudReceipt) || isCloudMediaRef(rawCloudReceipt))
+        ? rawCloudReceipt
+        : receiptUrl && (isCloudReceiptRef(receiptUrl) || isCloudMediaRef(receiptUrl))
+        ? receiptUrl
+        : undefined;
+    const nowIso = new Date().toISOString();
     const reservation: Reservation = {
       id: makeShortId('res'),
       code: makePassCode('NT'),
@@ -680,11 +713,15 @@ export async function handleStaticCloudRequest(
       discountPercent: pricing.discountPercent,
       discountAmountCOP: pricing.discountAmountCOP,
       totalCOP: pricing.totalCOP,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
       status: 'Pendiente de pago',
       paymentStatus: 'Pendiente',
       paymentReceiptUrl: receiptUrl,
-      paymentReceiptCloudUrl: receiptUrl,
+      paymentReceiptCloudUrl: receiptCloudUrl,
+      paymentReceiptKind: 'image',
+      paymentReceiptName:
+        String(body.paymentReceiptName || '').trim().slice(0, 80) || 'Comprobante de pago',
+      paymentReceiptUploadedAt: nowIso,
       paymentChannel: body.paymentChannel as Reservation['paymentChannel'],
       bookingCategory: 'expedition',
     };
@@ -818,6 +855,20 @@ export async function handleStaticCloudRequest(
     const totals = calculateCartTotals(cartItems);
     const paymentMethod: Order['paymentMethod'] =
       body.paymentMethod === 'Contra entrega' ? 'Contra entrega' : 'Transferencia bancaria';
+    const orderReceiptUrl =
+      typeof body.paymentReceiptUrl === 'string' && body.paymentReceiptUrl.trim()
+        ? body.paymentReceiptUrl.trim()
+        : typeof body.paymentReceiptCloudUrl === 'string' && body.paymentReceiptCloudUrl.trim()
+        ? body.paymentReceiptCloudUrl.trim()
+        : undefined;
+    const orderCloudReceiptUrl =
+      typeof body.paymentReceiptCloudUrl === 'string' &&
+      (isCloudReceiptRef(body.paymentReceiptCloudUrl) || isCloudMediaRef(body.paymentReceiptCloudUrl))
+        ? body.paymentReceiptCloudUrl.trim()
+        : orderReceiptUrl &&
+          (isCloudReceiptRef(orderReceiptUrl) || isCloudMediaRef(orderReceiptUrl))
+        ? orderReceiptUrl
+        : undefined;
     const order: Order = {
       id: makeShortId('ord'),
       orderNumber: makePassCode('NT-PED'),
@@ -836,10 +887,8 @@ export async function handleStaticCloudRequest(
       paymentStatus: 'Pendiente',
       status: 'Confirmado',
       createdAt: new Date().toISOString(),
-      paymentReceiptUrl:
-        typeof body.paymentReceiptUrl === 'string' ? body.paymentReceiptUrl : undefined,
-      paymentReceiptCloudUrl:
-        typeof body.paymentReceiptCloudUrl === 'string' ? body.paymentReceiptCloudUrl : undefined,
+      paymentReceiptUrl: orderReceiptUrl,
+      paymentReceiptCloudUrl: orderCloudReceiptUrl,
       paymentChannel: body.paymentChannel as Order['paymentChannel'],
     };
     await saveOrderToCloud(order);

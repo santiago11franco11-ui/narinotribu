@@ -18,6 +18,7 @@ import { SafeImage } from './SafeImage';
 import { useModalDismiss } from '../hooks/useModalDismiss';
 import { ApiError, tribuApi } from '../utils/api';
 import { canWriteToCloud, saveOrderToCloud, uploadReceiptToCloudMedia } from '../utils/cloudStore';
+import { isCloudReceiptRef } from '../utils/cloudSyncHelpers';
 import { downloadOrderReceiptPdf } from '../utils/pdfReceipt';
 import { prepareReceiptForFastVerification } from '../utils/receiptImageOptimize';
 import {
@@ -224,7 +225,9 @@ export function CartDrawer({
         return;
       }
 
+      let resolvedPrimaryUrl = '';
       if (checkRes.asset) {
+        resolvedPrimaryUrl = checkRes.asset.url;
         setReceiptUrl(checkRes.asset.url);
         setReceiptName(checkRes.asset.name);
       } else {
@@ -233,15 +236,20 @@ export function CartDrawer({
           mimeType: prepared.mimeType,
           dataBase64: prepared.dataBase64,
         });
+        resolvedPrimaryUrl = uploaded.asset.url;
         setReceiptUrl(uploaded.asset.url);
         setReceiptName(uploaded.asset.name);
       }
 
-      void uploadReceiptToCloudMedia(prepared.dataBase64, prepared.filename, prepared.mimeType).then(
-        (cloudUrl) => {
-          if (cloudUrl) setReceiptCloudUrl(cloudUrl);
-        }
-      );
+      if (isCloudReceiptRef(resolvedPrimaryUrl)) {
+        setReceiptCloudUrl(resolvedPrimaryUrl);
+      } else {
+        void uploadReceiptToCloudMedia(prepared.dataBase64, prepared.filename, prepared.mimeType).then(
+          (cloudUrl) => {
+            if (cloudUrl) setReceiptCloudUrl(cloudUrl);
+          }
+        );
+      }
 
       setReceiptValidation(checkRes.validation);
       setErrors((prev) => {
@@ -319,7 +327,8 @@ export function CartDrawer({
         paymentMethod: 'Transferencia bancaria',
         paymentChannel: paymentChannel as PaymentChannel,
         paymentReceiptUrl: receiptUrl,
-        paymentReceiptCloudUrl: receiptCloudUrl || undefined,
+        paymentReceiptCloudUrl:
+          receiptCloudUrl || (isCloudReceiptRef(receiptUrl) ? receiptUrl : undefined),
         paymentReceiptKind: 'image',
         paymentReceiptName: receiptName || undefined,
         receiptReference: receiptValidation?.referenceNumber || undefined,

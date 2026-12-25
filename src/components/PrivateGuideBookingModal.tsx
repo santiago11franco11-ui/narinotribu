@@ -33,6 +33,7 @@ import {
   saveReservationToCloud,
   uploadReceiptToCloudMedia,
 } from '../utils/cloudStore';
+import { isCloudReceiptRef } from '../utils/cloudSyncHelpers';
 import { downloadReservationReceiptPdf } from '../utils/pdfReceipt';
 import {
   buildWhatsAppUrl,
@@ -231,7 +232,9 @@ export function PrivateGuideBookingModal({
         return;
       }
 
+      let resolvedPrimaryUrl = '';
       if (checkRes.asset) {
+        resolvedPrimaryUrl = checkRes.asset.url;
         setReceiptUrl(checkRes.asset.url);
         setReceiptKind('image');
         setReceiptName(checkRes.asset.name);
@@ -241,16 +244,21 @@ export function PrivateGuideBookingModal({
           mimeType: params.mimeType,
           dataBase64: params.dataBase64,
         });
+        resolvedPrimaryUrl = uploaded.asset.url;
         setReceiptUrl(uploaded.asset.url);
         setReceiptKind('image');
         setReceiptName(uploaded.asset.name);
       }
 
-      void uploadReceiptToCloudMedia(params.dataBase64, params.filename, params.mimeType).then(
-        (cloudUrl) => {
-          if (cloudUrl) setReceiptCloudUrl(cloudUrl);
-        }
-      );
+      if (isCloudReceiptRef(resolvedPrimaryUrl)) {
+        setReceiptCloudUrl(resolvedPrimaryUrl);
+      } else {
+        void uploadReceiptToCloudMedia(params.dataBase64, params.filename, params.mimeType).then(
+          (cloudUrl) => {
+            if (cloudUrl) setReceiptCloudUrl(cloudUrl);
+          }
+        );
+      }
 
       setReceiptValidation(checkRes.validation);
       if (pendingCrop) URL.revokeObjectURL(pendingCrop.previewUrl);
@@ -346,7 +354,8 @@ export function PrivateGuideBookingModal({
         ...(receiptUrl
           ? {
               paymentReceiptUrl: receiptUrl,
-              paymentReceiptCloudUrl: receiptCloudUrl || undefined,
+              paymentReceiptCloudUrl:
+                receiptCloudUrl || (isCloudReceiptRef(receiptUrl) ? receiptUrl : undefined),
               paymentReceiptKind: receiptKind,
               paymentReceiptName: receiptName,
               ...(paymentChannel ? { paymentChannel } : {}),
