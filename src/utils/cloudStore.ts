@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -10,11 +11,14 @@ import {
   serverTimestamp,
   setDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   AdminAccount,
   AdminOverviewPayload,
+  AdminRole,
+  BlockedDocumentEntry,
   CommunityPost,
   EventWhatsappDispatch,
   Expedition,
@@ -26,6 +30,9 @@ import type {
   Product,
   Reservation,
   SiteConfig,
+  StaffInvitation,
+  StaffInvitationRole,
+  StaffInvitationStatus,
   UserReview,
 } from '../types/tribu';
 import { PRIMARY_ADMIN_EMAIL } from './adminPermissions';
@@ -710,6 +717,133 @@ export async function uploadImageToCloudMedia(
   return buildCloudMediaRef(mediaId);
 }
 
+/**
+ * Collects every media URL actively referenced across site configuration,
+ * expeditions (including media galleries), guides, products, and community posts.
+ * Intentionally excludes receipts/reservations/orders/users so attendee records are never affected.
+ */
+export function collectReferencedMediaUrls(state: {
+  siteConfig?: Partial<SiteConfig> | null;
+  expeditions?: Expedition[] | null;
+  guides?: Guide[] | null;
+  products?: Product[] | null;
+  posts?: CommunityPost[] | null;
+}): Set<string> {
+  const refs = new Set<string>();
+  const add = (val: unknown) => {
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (trimmed) refs.add(trimmed);
+    }
+  };
+
+  const cfg = state.siteConfig;
+  if (cfg) {
+    add(cfg.logoUrl);
+    add(cfg.backgroundMediaUrl);
+    if (Array.isArray(cfg.audioTracks)) {
+      for (const track of cfg.audioTracks) {
+        add(track?.url);
+      }
+    }
+    if (cfg.about) {
+      add(cfg.about.rntCertificateImageUrl);
+      if (Array.isArray(cfg.about.pastExcursions)) {
+        for (const pe of cfg.about.pastExcursions) {
+          add(pe?.imageUrl);
+          add(pe?.videoUrl);
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(state.expeditions)) {
+    for (const exp of state.expeditions) {
+      add(exp?.imageUrl);
+      add(exp?.videoUrl);
+      if (Array.isArray(exp?.mediaGallery)) {
+        for (const item of exp.mediaGallery) {
+          add(item?.url);
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(state.guides)) {
+    for (const g of state.guides) {
+      add(g?.photoUrl);
+    }
+  }
+
+  if (Array.isArray(state.products)) {
+    for (const p of state.products) {
+      add(p?.imageUrl);
+    }
+  }
+
+  if (Array.isArray(state.posts)) {
+    for (const post of state.posts) {
+      add(post?.imageUrl);
+      add(post?.videoUrl);
+      add(post?.audioUrl);
+    }
+  }
+
+  return refs;
+}
+
+/**
+ * Deletes a single `tribu-media://` asset from Firestore `site_media` and local caches.
+ * Never touches `receipt_media` or any reservation/order/user document.
+ */
+export async function deleteCloudMediaByUrl(url: string | null | undefined): Promise<boolean> {
+  if (!url || !isCloudMediaRef(url)) return false;
+  if (!canWriteToCloud()) return false;
+  const mediaId = extractCloudMediaId(url);
+  if (!mediaId) return false;
+
+  try {
+    await deleteDoc(doc(db, 'site_media', mediaId));
+    mediaCache.delete(mediaId);
+    if (typeof sessionStorage !== 'undefined') {
+      try {
+        sessionStorage.removeItem(`${MEDIA_SESSION_CACHE_PREFIX}${mediaId}`);
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Deletes any previously referenced `tribu-media://` asset that is no longer referenced
+ * anywhere in the updated site state.
+ */
+export async function pruneReplacedCloudMedia(
+  previousUrls: Array<string | null | undefined>,
+  nextReferencedUrls: Set<string>
+): Promise<number> {
+  if (!canWriteToCloud()) return 0;
+  const uniqueOrphans = new Set<string>();
+  for (const raw of previousUrls) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed || !isCloudMediaRef(trimmed)) continue;
+    if (!nextReferencedUrls.has(trimmed)) {
+      uniqueOrphans.add(trimmed);
+    }
+  }
+  let deleted = 0;
+  for (const url of uniqueOrphans) {
+    const ok = await deleteCloudMediaByUrl(url);
+    if (ok) deleted += 1;
+  }
+  return deleted;
+}
+
 export async function resolveCloudMediaUrl(url: string | null | undefined): Promise<string | null> {
   if (!url) return null;
   if (!isCloudMediaRef(url)) return url;
@@ -1082,6 +1216,11 @@ export async function recordAdminTombstoneInCloud(
   }
 }
 
+export interface CloudAdminRegistrySnapshot {
+  emails: string[];
+  principalEmails: string[];
+}
+
 export interface OperationalCloudSnapshot {
   hasData: boolean;
   users: MemberUser[];
@@ -1091,6 +1230,40 @@ export interface OperationalCloudSnapshot {
   guestConsents: GuestConsentProfile[];
   eventWhatsappDispatches: Record<string, EventWhatsappDispatch>;
   deletedRecordIds: DeletedRecordIds;
+  adminRegistry?: CloudAdminRegistrySnapshot | null;
+}
+
+function normalizeRegistryEmails(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out = new Set<string>();
+  for (const item of raw) {
+    const clean = String(item || '').trim().toLowerCase();
+    if (clean && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+      out.add(clean);
+    }
+  }
+  return Array.from(out);
+}
+
+export async function loadAdminsRegistryFromCloud(): Promise<CloudAdminRegistrySnapshot | null> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return null;
+  try {
+    const snap = await getDoc(doc(db, 'admins_registry', 'main'));
+    if (!snap.exists()) return null;
+    const data = snap.data() as { emails?: unknown; principalEmails?: unknown };
+    const founder = PRIMARY_ADMIN_EMAIL.trim().toLowerCase();
+    const principalEmails = Array.from(
+      new Set([founder, ...normalizeRegistryEmails(data.principalEmails)])
+    ).slice(0, 20);
+    const emails = Array.from(
+      new Set([founder, ...principalEmails, ...normalizeRegistryEmails(data.emails)])
+    ).slice(0, 50);
+    return { emails, principalEmails };
+  } catch {
+    // Non-principals cannot read admins_registry/main; return null safely.
+    return null;
+  }
 }
 
 export async function loadOperationalCloudState(params: {
@@ -1106,6 +1279,7 @@ export async function loadOperationalCloudState(params: {
     guestConsents: [],
     eventWhatsappDispatches: {},
     deletedRecordIds: { ...EMPTY_DELETED_RECORD_IDS },
+    adminRegistry: null,
   };
   const fbUser = auth.currentUser;
   const targetUid = params.uid || fbUser?.uid || null;
@@ -1121,6 +1295,7 @@ export async function loadOperationalCloudState(params: {
       guestsSnap,
       waSnap,
       tombSnap,
+      adminRegistry,
     ] = await Promise.all([
       params.isAdmin
         ? getDocs(query(collection(db, 'users'), limit(200))).catch(() => null)
@@ -1149,6 +1324,7 @@ export async function loadOperationalCloudState(params: {
       params.isAdmin
         ? getDocs(query(collection(db, 'admin_tombstones'), limit(500))).catch(() => null)
         : Promise.resolve(null),
+      params.isAdmin ? loadAdminsRegistryFromCloud() : Promise.resolve(null),
     ]);
 
     const users: MemberUser[] = [];
@@ -1220,7 +1396,8 @@ export async function loadOperationalCloudState(params: {
       orders.length > 0 ||
       inquiries.length > 0 ||
       guestConsents.length > 0 ||
-      Object.keys(eventWhatsappDispatches).length > 0;
+      Object.keys(eventWhatsappDispatches).length > 0 ||
+      Boolean(adminRegistry && adminRegistry.emails.length > 0);
 
     return {
       hasData,
@@ -1231,6 +1408,7 @@ export async function loadOperationalCloudState(params: {
       guestConsents,
       eventWhatsappDispatches,
       deletedRecordIds,
+      adminRegistry,
     };
   } catch {
     return empty;
@@ -1238,13 +1416,44 @@ export async function loadOperationalCloudState(params: {
 }
 
 export async function syncAdminsRegistryToCloud(
-  adminAccounts: AdminAccount[]
+  adminAccounts: AdminAccount[],
+  options?: { mode?: 'merge' | 'replace' }
 ): Promise<boolean> {
   if (!canWriteToCloud()) return false;
   const uid = assertCloudWriter();
+  const mode = options?.mode === 'replace' ? 'replace' : 'merge';
   const founder = PRIMARY_ADMIN_EMAIL.trim().toLowerCase();
   const emailSet = new Set<string>([founder]);
   const principalSet = new Set<string>([founder]);
+  let existingEmailsSet: Set<string> | null = null;
+  let existingPrincipalsSet: Set<string> | null = null;
+
+  if (mode === 'merge') {
+    try {
+      const existingSnap = await getDoc(doc(db, 'admins_registry', 'main'));
+      if (existingSnap.exists()) {
+        const data = existingSnap.data() as { emails?: unknown; principalEmails?: unknown };
+        const existingPrincipals = normalizeRegistryEmails(data.principalEmails);
+        const existingEmails = normalizeRegistryEmails(data.emails);
+        existingPrincipalsSet = new Set([founder, ...existingPrincipals]);
+        existingEmailsSet = new Set([founder, ...existingPrincipals, ...existingEmails]);
+        for (const p of existingPrincipalsSet) principalSet.add(p);
+        for (const e of existingEmailsSet) emailSet.add(e);
+      }
+    } catch (error) {
+      const code =
+        error && typeof error === 'object' && 'code' in error
+          ? String((error as { code?: unknown }).code || '')
+          : '';
+      const msg = error instanceof Error ? error.message.toLowerCase() : '';
+      if (code.includes('permission-denied') || msg.includes('permission')) {
+        return false;
+      }
+      // In merge mode, never overwrite admins_registry/main if existing data could not be read.
+      console.warn('Se omitió la actualización de admins_registry/main para proteger roles existentes:', error);
+      return false;
+    }
+  }
 
   for (const acc of adminAccounts || []) {
     if (!acc || acc.active === false) continue;
@@ -1253,9 +1462,26 @@ export async function syncAdminsRegistryToCloud(
     if (acc.role === 'principal') {
       principalSet.add(cleanEmail);
       emailSet.add(cleanEmail);
-    } else if (acc.role === 'sub_principal') {
+    } else if (
+      acc.role === 'sub_principal' ||
+      acc.role === 'editor' ||
+      acc.role === 'guia'
+    ) {
       emailSet.add(cleanEmail);
     }
+  }
+
+  // Skip no-op write in merge mode to conserve Firestore quota and avoid races.
+  if (
+    mode === 'merge' &&
+    existingEmailsSet &&
+    existingPrincipalsSet &&
+    existingEmailsSet.size === emailSet.size &&
+    existingPrincipalsSet.size === principalSet.size &&
+    Array.from(emailSet).every((e) => existingEmailsSet!.has(e)) &&
+    Array.from(principalSet).every((p) => existingPrincipalsSet!.has(p))
+  ) {
+    return true;
   }
 
   const principalEmails = Array.from(principalSet).slice(0, 20);
@@ -1301,7 +1527,7 @@ export async function syncOperationalStateToCloud(
   const ops: Op[] = [];
 
   if (Array.isArray(overview.adminAccounts) && overview.adminAccounts.length > 0) {
-    await syncAdminsRegistryToCloud(overview.adminAccounts);
+    await syncAdminsRegistryToCloud(overview.adminAccounts, { mode: 'merge' });
   }
 
   for (const res of (overview.reservations || []).slice(0, 300)) {
@@ -1361,3 +1587,323 @@ export async function syncOperationalStateToCloud(
     }
   });
 }
+
+// ============================================================================
+// Staff Invitations, Staff Accounts (exact roles), Blocked Docs & Campaign API
+// ============================================================================
+
+export function buildStaffInviteDocId(email: string): string {
+  return `inv_${email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+}
+
+export function buildStaffAccountDocId(email: string): string {
+  return `stf_${email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+}
+
+function unpackStaffInvitation(id: string, data: Record<string, unknown>): StaffInvitation {
+  const email = String(data.email || '').trim().toLowerCase();
+  const rawRole = String(data.role || 'sub_principal');
+  const role: StaffInvitationRole =
+    rawRole === 'principal' || rawRole === 'guia' ? rawRole : 'sub_principal';
+  const rawStatus = String(data.status || 'pending');
+  const status: StaffInvitationStatus =
+    rawStatus === 'accepted' || rawStatus === 'rejected' || rawStatus === 'cancelled'
+      ? rawStatus
+      : 'pending';
+  return {
+    id: String(data.id || id),
+    email,
+    fullName: String(data.fullName || email.split('@')[0] || 'Caminante'),
+    role,
+    linkedGuideId:
+      typeof data.linkedGuideId === 'string' && data.linkedGuideId.trim()
+        ? data.linkedGuideId.trim()
+        : null,
+    ...(typeof data.message === 'string' && data.message.trim()
+      ? { message: data.message.trim() }
+      : {}),
+    invitedBy: String(data.invitedBy || PRIMARY_ADMIN_EMAIL),
+    ...(typeof data.invitedByName === 'string' && data.invitedByName.trim()
+      ? { invitedByName: data.invitedByName.trim() }
+      : {}),
+    status,
+    createdAt: String(data.createdAt || new Date().toISOString()),
+    ...(typeof data.respondedAt === 'string' && data.respondedAt.trim()
+      ? { respondedAt: data.respondedAt.trim() }
+      : {}),
+  };
+}
+
+function unpackStaffAccount(data: Record<string, unknown>): AdminAccount {
+  const email = String(data.email || '').trim().toLowerCase();
+  const rawRole = String(data.role || 'sub_principal');
+  const role: AdminRole =
+    rawRole === 'principal' || rawRole === 'editor' || rawRole === 'guia'
+      ? rawRole
+      : 'sub_principal';
+  return {
+    email,
+    fullName: String(data.fullName || email.split('@')[0] || 'Administrador'),
+    role,
+    active: data.active !== false,
+    linkedGuideId:
+      typeof data.linkedGuideId === 'string' && data.linkedGuideId.trim()
+        ? data.linkedGuideId.trim()
+        : null,
+    hasPassword: false,
+    addedAt: String(data.addedAt || new Date().toISOString()),
+  };
+}
+
+function unpackBlockedDocument(id: string, data: Record<string, unknown>): BlockedDocumentEntry {
+  return {
+    documentIdNormalized: String(data.documentIdNormalized || id),
+    documentIdDisplay: String(data.documentIdDisplay || data.documentIdNormalized || id),
+    ...(typeof data.fullName === 'string' && data.fullName.trim()
+      ? { fullName: data.fullName.trim() }
+      : {}),
+    ...(typeof data.email === 'string' && data.email.trim()
+      ? { email: data.email.trim() }
+      : {}),
+    ...(typeof data.reason === 'string' && data.reason.trim()
+      ? { reason: data.reason.trim() }
+      : {}),
+    blockedByEmail: String(data.blockedByEmail || PRIMARY_ADMIN_EMAIL),
+    blockedAt: String(data.blockedAt || new Date().toISOString()),
+  };
+}
+
+export async function loadStaffInvitationsFromCloud(): Promise<StaffInvitation[]> {
+  if (!auth.currentUser || !auth.currentUser.emailVerified) return [];
+  try {
+    const snap = await getDocs(query(collection(db, 'staff_invitations'), limit(100)));
+    return snap.docs
+      .map((d) => unpackStaffInvitation(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch {
+    return [];
+  }
+}
+
+export async function loadMyStaffInvitationsFromCloud(email: string): Promise<StaffInvitation[]> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!auth.currentUser || !auth.currentUser.emailVerified || !cleanEmail) return [];
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'staff_invitations'), where('email', '==', cleanEmail), limit(20))
+    );
+    return snap.docs
+      .map((d) => unpackStaffInvitation(d.id, d.data() as Record<string, unknown>))
+      .filter((inv) => inv.status === 'pending')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch {
+    return [];
+  }
+}
+
+export async function saveStaffInvitationToCloud(inv: StaffInvitation): Promise<void> {
+  const uid = assertCloudWriter();
+  const cleanEmail = inv.email.trim().toLowerCase();
+  const docId = buildStaffInviteDocId(cleanEmail);
+  const payload: Record<string, unknown> = {
+    id: docId,
+    email: cleanEmail,
+    fullName: (inv.fullName || cleanEmail.split('@')[0] || 'Caminante').trim().slice(0, 120),
+    role: inv.role,
+    linkedGuideId: inv.linkedGuideId ? String(inv.linkedGuideId).trim().slice(0, 128) : null,
+    invitedBy: String(inv.invitedBy || PRIMARY_ADMIN_EMAIL).trim().toLowerCase().slice(0, 160),
+    status: inv.status,
+    createdAt: String(inv.createdAt || new Date().toISOString()).slice(0, 40),
+    updatedBy: sanitizeDocId(uid, 'admin'),
+    updatedAt: serverTimestamp(),
+  };
+  if (inv.message && inv.message.trim()) {
+    payload.message = inv.message.trim().slice(0, 500);
+  }
+  if (inv.invitedByName && inv.invitedByName.trim()) {
+    payload.invitedByName = inv.invitedByName.trim().slice(0, 120);
+  }
+  if (inv.respondedAt) {
+    payload.respondedAt = String(inv.respondedAt).slice(0, 40);
+  }
+  await setDoc(doc(db, 'staff_invitations', docId), payload);
+}
+
+export async function deleteStaffInvitationFromCloud(inviteId: string): Promise<void> {
+  assertCloudWriter();
+  await deleteDoc(doc(db, 'staff_invitations', inviteId));
+}
+
+export async function acceptOrRejectStaffInvitationInCloud(params: {
+  invitation: StaffInvitation;
+  decision: 'accept' | 'reject';
+  fullName?: string;
+}): Promise<StaffInvitation> {
+  const uid = assertCloudWriter();
+  const cleanUid = sanitizeDocId(uid, 'user');
+  const cleanEmail = params.invitation.email.trim().toLowerCase();
+  const inviteDocId = buildStaffInviteDocId(cleanEmail);
+  const nowIso = new Date().toISOString();
+  const nextStatus: StaffInvitationStatus = params.decision === 'accept' ? 'accepted' : 'rejected';
+
+  const inviteRef = doc(db, 'staff_invitations', inviteDocId);
+  const updatedInvite: StaffInvitation = {
+    ...params.invitation,
+    id: inviteDocId,
+    status: nextStatus,
+    respondedAt: nowIso,
+  };
+
+  if (params.decision === 'reject') {
+    await setDoc(
+      inviteRef,
+      {
+        status: 'rejected',
+        respondedAt: nowIso,
+        updatedBy: cleanUid,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    return updatedInvite;
+  }
+
+  const accountDocId = buildStaffAccountDocId(cleanEmail);
+  const accountRef = doc(db, 'staff_accounts', accountDocId);
+  const registryRef = doc(db, 'admins_registry', 'main');
+  const batch = writeBatch(db);
+
+  batch.set(
+    inviteRef,
+    {
+      status: 'accepted',
+      respondedAt: nowIso,
+      updatedBy: cleanUid,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  batch.set(accountRef, {
+    id: accountDocId,
+    email: cleanEmail,
+    fullName: (params.fullName || params.invitation.fullName || cleanEmail.split('@')[0] || 'Administrador')
+      .trim()
+      .slice(0, 120),
+    role: params.invitation.role,
+    active: true,
+    linkedGuideId: params.invitation.linkedGuideId
+      ? String(params.invitation.linkedGuideId).trim().slice(0, 128)
+      : null,
+    addedAt: nowIso,
+    updatedBy: cleanUid,
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.update(registryRef, {
+    emails: arrayUnion(cleanEmail),
+    ...(params.invitation.role === 'principal'
+      ? { principalEmails: arrayUnion(cleanEmail) }
+      : {}),
+    updatedBy: cleanUid,
+    updatedAt: serverTimestamp(),
+  });
+
+  await batch.commit();
+  return updatedInvite;
+}
+
+export async function loadStaffAccountsFromCloud(): Promise<AdminAccount[]> {
+  if (!auth.currentUser || !auth.currentUser.emailVerified) return [];
+  try {
+    const snap = await getDocs(query(collection(db, 'staff_accounts'), limit(100)));
+    return snap.docs.map((d) => unpackStaffAccount(d.data() as Record<string, unknown>));
+  } catch {
+    return [];
+  }
+}
+
+export async function loadMyStaffAccountFromCloud(email: string): Promise<AdminAccount | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!auth.currentUser || !auth.currentUser.emailVerified || !cleanEmail) return null;
+  try {
+    const snap = await getDoc(doc(db, 'staff_accounts', buildStaffAccountDocId(cleanEmail)));
+    if (!snap.exists()) return null;
+    return unpackStaffAccount(snap.data() as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveStaffAccountToCloud(account: AdminAccount): Promise<void> {
+  const uid = assertCloudWriter();
+  const cleanEmail = account.email.trim().toLowerCase();
+  if (cleanEmail.length > 120) return;
+  const docId = buildStaffAccountDocId(cleanEmail);
+  await setDoc(doc(db, 'staff_accounts', docId), {
+    id: docId,
+    email: cleanEmail,
+    fullName: (account.fullName || cleanEmail.split('@')[0] || 'Administrador').trim().slice(0, 120),
+    role: account.role,
+    active: account.active !== false,
+    linkedGuideId: account.linkedGuideId ? String(account.linkedGuideId).trim().slice(0, 128) : null,
+    addedAt: String(account.addedAt || new Date().toISOString()).slice(0, 40),
+    updatedBy: sanitizeDocId(uid, 'admin'),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function deleteStaffAccountFromCloud(email: string): Promise<void> {
+  assertCloudWriter();
+  const cleanEmail = email.trim().toLowerCase();
+  await deleteDoc(doc(db, 'staff_accounts', buildStaffAccountDocId(cleanEmail))).catch(() => {});
+}
+
+export async function loadBlockedDocumentsFromCloud(): Promise<BlockedDocumentEntry[]> {
+  if (!auth.currentUser || !auth.currentUser.emailVerified) return [];
+  try {
+    const snap = await getDocs(query(collection(db, 'blocked_documents'), limit(300)));
+    return snap.docs
+      .map((d) => unpackBlockedDocument(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.blockedAt.localeCompare(a.blockedAt));
+  } catch {
+    return [];
+  }
+}
+
+export async function saveBlockedDocumentToCloud(entry: BlockedDocumentEntry): Promise<void> {
+  const uid = assertCloudWriter();
+  const docId = sanitizeDocId(entry.documentIdNormalized, 'doc');
+  const payload: Record<string, unknown> = {
+    id: docId,
+    documentIdNormalized: entry.documentIdNormalized.slice(0, 64),
+    documentIdDisplay: entry.documentIdDisplay.slice(0, 64),
+    blockedByEmail: String(entry.blockedByEmail || PRIMARY_ADMIN_EMAIL).slice(0, 160),
+    blockedAt: String(entry.blockedAt || new Date().toISOString()).slice(0, 40),
+    updatedBy: sanitizeDocId(uid, 'admin'),
+    updatedAt: serverTimestamp(),
+  };
+  if (entry.fullName && entry.fullName.trim()) {
+    payload.fullName = entry.fullName.trim().slice(0, 120);
+  }
+  if (entry.email && entry.email.trim()) {
+    payload.email = entry.email.trim().slice(0, 160);
+  }
+  if (entry.reason && entry.reason.trim()) {
+    payload.reason = entry.reason.trim().slice(0, 400);
+  }
+  await setDoc(doc(db, 'blocked_documents', docId), payload);
+}
+
+export async function deleteBlockedDocumentFromCloud(normalizedDocId: string): Promise<void> {
+  assertCloudWriter();
+  const docId = sanitizeDocId(normalizedDocId, 'doc');
+  await deleteDoc(doc(db, 'blocked_documents', docId));
+}
+
+export async function deleteSiteMediaFromCloud(id: string): Promise<void> {
+  assertCloudWriter();
+  const docId = sanitizeDocId(id, 'media');
+  await deleteDoc(doc(db, 'site_media', docId));
+}
+

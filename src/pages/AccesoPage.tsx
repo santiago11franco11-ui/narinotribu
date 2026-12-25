@@ -191,19 +191,6 @@ export function AccesoPage({
     }
   };
 
-  const handleDemoLogin = async () => {
-    setErrors({});
-    setSubmitting(true);
-    try {
-      const res = await tribuApi.login({ email: 'demo@narinotribu.co', password: 'tribu2026' });
-      onAuthSuccess(res.user, res.userReservations, res.userOrders);
-    } catch (err) {
-      setErrors({ general: err instanceof Error ? err.message : 'Error al iniciar sesión demo.' });
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const handleGoogleSignIn = async () => {
     setErrors({});
     setGoogleBusy(true);
@@ -957,19 +944,7 @@ export function AccesoPage({
             </button>
           </form>
 
-          <div className="pt-4 border-t border-[#F3EFE6]/10 space-y-2.5">
-            <p className="text-xs text-[#9AA59F] text-center">
-              ¿Quieres probar el portal con un pase QR de ejemplo?
-            </p>
-            <button
-              type="button"
-              onClick={handleDemoLogin}
-              disabled={submitting || googleBusy}
-              className="w-full py-2.5 px-4 rounded-lg border border-[#F3EFE6]/15 bg-[#181F1C] text-xs font-semibold text-[#F3EFE6] hover:border-[#D99B26]/60 hover:text-[#EAB344] transition-colors"
-            >
-              Entrar con cuenta de demostración
-            </button>
-
+          <div className="pt-4 border-t border-[#F3EFE6]/10">
             <button
               type="button"
               onClick={() => onNavigate('/admin')}

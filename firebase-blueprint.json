@@ -924,6 +924,168 @@
         }
       },
       "required": ["id", "emails", "principalEmails", "updatedBy", "updatedAt"]
+    },
+    "StaffInvitation": {
+      "title": "StaffInvitation",
+      "description": "Pending or resolved staff role invitation created by a Principal administrator and accepted or rejected by the invited verified user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["guia", "sub_principal", "principal"]
+        },
+        "linkedGuideId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "invitedBy": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "invitedByName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "rejected", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "respondedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "email", "fullName", "role", "invitedBy", "status", "createdAt", "updatedBy", "updatedAt"]
+    },
+    "StaffAccount": {
+      "title": "StaffAccount",
+      "description": "Authorized staff account metadata preserving exact role (principal, sub_principal, editor, guia) and linked guide across Cloudflare and preview.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["principal", "sub_principal", "editor", "guia"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "linkedGuideId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "addedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "email", "fullName", "role", "active", "addedAt", "updatedBy", "updatedAt"]
+    },
+    "BlockedDocument": {
+      "title": "BlockedDocument",
+      "description": "Normalized national ID document blocked by an administrator from registering or reserving.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentIdNormalized": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "documentIdDisplay": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "fullName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "blockedByEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "blockedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "documentIdNormalized", "documentIdDisplay", "blockedByEmail", "blockedAt", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -1022,6 +1184,24 @@
         "$ref": "#/entities/AdminsRegistry"
       },
       "description": "Singleton registry (main) listing active Principal and Sub-Principal emails authorized to write site content and operational records to Firestore."
+    },
+    "/staff_invitations/{inviteId}": {
+      "schema": {
+        "$ref": "#/entities/StaffInvitation"
+      },
+      "description": "Role invitations created by Principal administrators and accepted or rejected directly by the invited verified Google user."
+    },
+    "/staff_accounts/{accountId}": {
+      "schema": {
+        "$ref": "#/entities/StaffAccount"
+      },
+      "description": "Staff role metadata keyed by sanitized email preserving exact principal, sub_principal, editor, or guia role."
+    },
+    "/blocked_documents/{docId}": {
+      "schema": {
+        "$ref": "#/entities/BlockedDocument"
+      },
+      "description": "Blocked document numbers managed strictly by authorized administrators."
     }
   }
 }

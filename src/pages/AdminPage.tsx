@@ -381,6 +381,7 @@ export function AdminPage({
       });
       const hasOpData =
         opCloud.hasData ||
+        Boolean(opCloud.adminRegistry) ||
         Object.values(opCloud.deletedRecordIds || {}).some(
           (arr) => Array.isArray(arr) && arr.length > 0
         );
@@ -396,6 +397,7 @@ export function AdminPage({
         users: opCloud.users,
         eventWhatsappDispatches: opCloud.eventWhatsappDispatches,
         deletedRecordIds: opCloud.deletedRecordIds,
+        adminRegistry: opCloud.adminRegistry ?? undefined,
       });
       operationalSyncedInAdminRef.current = true;
       return await tribuApi.adminOverview();
@@ -420,7 +422,7 @@ export function AdminPage({
           getAdminPermissions(role).isPrincipal &&
           Array.isArray(syncedData.adminAccounts)
         ) {
-          void syncAdminsRegistryToCloud(syncedData.adminAccounts);
+          void syncAdminsRegistryToCloud(syncedData.adminAccounts, { mode: 'merge' });
         }
         return;
       }
@@ -4406,7 +4408,7 @@ export function AdminPage({
                 : prev
             );
             if (perms.isPrincipal && canWriteToCloud()) {
-              void syncAdminsRegistryToCloud(adminAccounts);
+              void syncAdminsRegistryToCloud(adminAccounts, { mode: 'replace' });
             }
           }}
           onInvitationsUpdated={(staffInvitations) =>

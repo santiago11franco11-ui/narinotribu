@@ -6417,9 +6417,101 @@ async function startServer() {
     return res.status(201).json({ expedition: exp, expeditions: db.expeditions });
   });
 
+  function collectActiveUploadUrls(database: TribuDatabase): Set<string> {
+    const active = new Set<string>();
+    const add = (val: unknown) => {
+      if (typeof val === 'string' && val.startsWith('/uploads/')) {
+        active.add(val.trim());
+      }
+    };
+    const cfg = database.siteConfig;
+    add(cfg.logoUrl);
+    add(cfg.backgroundMediaUrl);
+    if (Array.isArray(cfg.audioTracks)) {
+      for (const track of cfg.audioTracks) add(track?.url);
+    }
+    add(cfg.about?.rntCertificateImageUrl);
+    if (Array.isArray(cfg.about?.pastExcursions)) {
+      for (const pe of cfg.about.pastExcursions) {
+        add(pe?.imageUrl);
+        add(pe?.videoUrl);
+      }
+    }
+    for (const exp of database.expeditions) {
+      add(exp.imageUrl);
+      add(exp.videoUrl);
+      if (Array.isArray(exp.mediaGallery)) {
+        for (const item of exp.mediaGallery) add(item?.url);
+      }
+    }
+    for (const g of database.guides) add(g.photoUrl);
+    for (const p of database.products) add(p.imageUrl);
+    for (const post of database.posts) {
+      add(post.imageUrl);
+      add(post.videoUrl);
+      add(post.audioUrl);
+    }
+    // Always protect payment receipts, attendee records, and inquiries
+    for (const res of database.reservations) {
+      add(res.paymentReceiptUrl);
+      if (Array.isArray(res.paymentEntries)) {
+        for (const entry of res.paymentEntries) add(entry?.receiptUrl);
+      }
+    }
+    for (const ord of database.orders) {
+      add(ord.paymentReceiptUrl);
+    }
+    for (const inq of database.inquiries) {
+      add(inq.attachmentUrl);
+      if (Array.isArray(inq.attachments)) {
+        for (const att of inq.attachments) add(att?.url);
+      }
+      if (Array.isArray(inq.messages)) {
+        for (const msg of inq.messages) {
+          if (Array.isArray(msg.attachments)) {
+            for (const att of msg.attachments) add(att?.url);
+          }
+        }
+      }
+    }
+    return active;
+  }
+
+  function pruneReplacedLocalMedia(
+    database: TribuDatabase,
+    candidateUrls: Array<string | null | undefined>
+  ): void {
+    const active = collectActiveUploadUrls(database);
+    const seen = new Set<string>();
+    for (const raw of candidateUrls) {
+      if (typeof raw !== 'string') continue;
+      const url = raw.trim();
+      if (!url.startsWith('/uploads/') || active.has(url) || seen.has(url)) continue;
+      seen.add(url);
+      const basename = path.basename(url);
+      if (!basename || basename === '.' || basename === '..') continue;
+      for (const dir of [UPLOADS_DIR, LEGACY_UPLOADS_DIR]) {
+        const targetPath = path.resolve(dir, basename);
+        if (targetPath.startsWith(dir + path.sep) && fs.existsSync(targetPath)) {
+          try {
+            fs.unlinkSync(targetPath);
+          } catch {
+            // ignore unlink race
+          }
+        }
+      }
+      database.mediaLibrary = database.mediaLibrary.filter((m) => m.url !== url);
+    }
+  }
+
   app.put('/api/admin/expeditions/:id', requireEditorOrLeader, (req, res) => {
     const exp = db.expeditions.find((e) => e.id === req.params.id);
     if (!exp) return res.status(404).json({ message: 'Expedición no encontrada.' });
+    const prevExpMediaUrls: Array<string | undefined> = [
+      exp.imageUrl,
+      exp.videoUrl,
+      ...(Array.isArray(exp.mediaGallery) ? exp.mediaGallery.map((m) => m.url) : []),
+    ];
 
     const b = req.body ?? {};
     const normalizedImgUrl =
@@ -6590,6 +6682,7 @@ async function startServer() {
       exp.itinerary = normalizeExpeditionItinerary(b.itinerary);
     }
 
+    pruneReplacedLocalMedia(db, prevExpMediaUrls);
     saveDatabase(db);
     return res.json({ expedition: exp, expeditions: db.expeditions });
   });
@@ -6598,6 +6691,12 @@ async function startServer() {
     const idx = db.expeditions.findIndex((e) => e.id === req.params.id);
     if (idx === -1) return res.status(404).json({ message: 'Expedición no encontrada.' });
     const [removed] = db.expeditions.splice(idx, 1);
+    const removedExpMediaUrls: Array<string | undefined> = [
+      removed.imageUrl,
+      removed.videoUrl,
+      ...(Array.isArray(removed.mediaGallery) ? removed.mediaGallery.map((m) => m.url) : []),
+    ];
+    pruneReplacedLocalMedia(db, removedExpMediaUrls);
     db.deletedRecordIds = addDeletedRecordId(db.deletedRecordIds, 'expeditions', removed.id);
     saveDatabase(db);
     return res.json({ expeditions: db.expeditions, deletedRecordIds: db.deletedRecordIds });
@@ -6674,6 +6773,7 @@ async function startServer() {
     }
     const guide = db.guides.find((g) => g.id === req.params.id);
     if (!guide) return res.status(404).json({ message: 'Líder de expedición no encontrado.' });
+    const prevGuidePhotoUrl = guide.photoUrl;
     const b = req.body ?? {};
     if (typeof b.name === 'string' && b.name.trim()) {
       guide.name = b.name.trim();
@@ -6717,6 +6817,9 @@ async function startServer() {
       guide.allowCompanion = Boolean(b.allowCompanion);
     }
 
+    if (prevGuidePhotoUrl && prevGuidePhotoUrl !== guide.photoUrl) {
+      pruneReplacedLocalMedia(db, [prevGuidePhotoUrl]);
+    }
     saveDatabase(db);
     return res.json({ guide, guides: db.guides, expeditions: db.expeditions });
   });
@@ -6729,6 +6832,9 @@ async function startServer() {
       if (acct.linkedGuideId === removed.id) {
         acct.linkedGuideId = null;
       }
+    }
+    if (removed.photoUrl) {
+      pruneReplacedLocalMedia(db, [removed.photoUrl]);
     }
     db.deletedRecordIds = addDeletedRecordId(db.deletedRecordIds, 'guides', removed.id);
     saveDatabase(db);
@@ -6778,6 +6884,7 @@ async function startServer() {
   app.put('/api/admin/products/:id', requireEditorOrLeader, (req, res) => {
     const prod = db.products.find((p) => p.id === req.params.id);
     if (!prod) return res.status(404).json({ message: 'Producto no encontrado.' });
+    const prevProductImageUrl = prod.imageUrl;
     const b = req.body ?? {};
     if (b.imageUrl !== undefined && !isSafeMediaUrl(String(b.imageUrl))) {
       return res.status(400).json({ message: 'URL de imagen inválida.' });
@@ -6802,6 +6909,9 @@ async function startServer() {
       prod.variants = b.variants.map((v: unknown) => String(v).trim()).filter(Boolean);
     }
 
+    if (prevProductImageUrl && prevProductImageUrl !== prod.imageUrl) {
+      pruneReplacedLocalMedia(db, [prevProductImageUrl]);
+    }
     saveDatabase(db);
     return res.json({ product: prod, products: db.products });
   });
@@ -6810,6 +6920,9 @@ async function startServer() {
     const idx = db.products.findIndex((p) => p.id === req.params.id);
     if (idx === -1) return res.status(404).json({ message: 'Producto no encontrado.' });
     const [removed] = db.products.splice(idx, 1);
+    if (removed.imageUrl) {
+      pruneReplacedLocalMedia(db, [removed.imageUrl]);
+    }
     db.deletedRecordIds = addDeletedRecordId(db.deletedRecordIds, 'products', removed.id);
     saveDatabase(db);
     return res.json({ products: db.products, deletedRecordIds: db.deletedRecordIds });
@@ -6820,6 +6933,7 @@ async function startServer() {
     const session = getSession(req);
     const post = db.posts.find((p) => p.id === req.params.id);
     if (!post) return res.status(404).json({ message: 'Publicación no encontrada.' });
+    const prevPostMediaUrls = [post.imageUrl, post.videoUrl, post.audioUrl];
     const b = req.body ?? {};
     if (session.adminRole === 'editor') {
       if (!isPinOnlyPostUpdate(b)) {
@@ -6873,6 +6987,7 @@ async function startServer() {
       post.audioTitle = b.audioTitle.trim().slice(0, 100) || (post.audioUrl ? 'Audio adjunto' : undefined);
     }
 
+    pruneReplacedLocalMedia(db, prevPostMediaUrls);
     saveDatabase(db);
     return res.json({ post, posts: db.posts });
   });
@@ -6881,6 +6996,7 @@ async function startServer() {
     const idx = db.posts.findIndex((p) => p.id === req.params.id);
     if (idx === -1) return res.status(404).json({ message: 'Publicación no encontrada.' });
     const [removed] = db.posts.splice(idx, 1);
+    pruneReplacedLocalMedia(db, [removed.imageUrl, removed.videoUrl, removed.audioUrl]);
     db.deletedRecordIds = addDeletedRecordId(db.deletedRecordIds, 'posts', removed.id);
     saveDatabase(db);
     return res.json({ posts: db.posts, deletedRecordIds: db.deletedRecordIds });
@@ -7783,6 +7899,17 @@ async function startServer() {
   // Admin: Site Config (Logo, Background, Quiénes Somos + RNT + Past Excursions, Territorio, DB Archive, Sheets)
   app.put('/api/admin/site-config', requireLeader, (req, res) => {
     const b = req.body ?? {};
+    const prevConfigMediaUrls: Array<string | null | undefined> = [
+      db.siteConfig.logoUrl,
+      db.siteConfig.backgroundMediaUrl,
+      ...(Array.isArray(db.siteConfig.audioTracks)
+        ? db.siteConfig.audioTracks.map((t) => t?.url)
+        : []),
+      db.siteConfig.about?.rntCertificateImageUrl,
+      ...(Array.isArray(db.siteConfig.about?.pastExcursions)
+        ? db.siteConfig.about.pastExcursions.flatMap((pe) => [pe?.imageUrl, pe?.videoUrl])
+        : []),
+    ];
     const next = structuredClone(db.siteConfig);
 
     if (typeof b.brandName === 'string' && b.brandName.trim()) {
@@ -7955,7 +8082,7 @@ async function startServer() {
           location: String(pe.location || '').trim(),
           participantsCount: Math.max(1, Math.floor(Number(pe.participantsCount) || 10)),
           summary: String(pe.summary || '').trim(),
-          imageUrl: String(pe.imageUrl || '/src/assets/images/hero_cocha_expedition_1796165936072.jpg').trim(),
+          imageUrl: String(pe.imageUrl || '').trim(),
           videoUrl: pe.videoUrl ? String(pe.videoUrl).trim() : undefined,
         }));
       }
@@ -8008,6 +8135,7 @@ async function startServer() {
     }
 
     db.siteConfig = next;
+    pruneReplacedLocalMedia(db, prevConfigMediaUrls);
     saveDatabase(db);
     return res.json({ siteConfig: db.siteConfig });
   });
@@ -8253,6 +8381,7 @@ async function startServer() {
       users?: Partial<MemberUser>[] | null;
       eventWhatsappDispatches?: Record<string, EventWhatsappDispatch> | null;
       deletedRecordIds?: Partial<DeletedRecordIds> | null;
+      adminRegistry?: { emails?: string[]; principalEmails?: string[] } | null;
       cloudTimestamps?: Partial<Record<SyncSectionKey, number>>;
     };
 
@@ -8474,6 +8603,62 @@ async function startServer() {
         cloud: validGuests,
       });
     }
+    // Non-destructive union merge of cloud admins_registry (never drops or downgrades existing staff roles)
+    if (body.adminRegistry && typeof body.adminRegistry === 'object') {
+      const nowIso = new Date().toISOString();
+      const cloudPrincipalSet = new Set<string>(
+        Array.isArray(body.adminRegistry.principalEmails)
+          ? body.adminRegistry.principalEmails
+              .map((e) => String(e || '').trim().toLowerCase())
+              .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
+          : []
+      );
+      const cloudEmailSet = new Set<string>(
+        Array.isArray(body.adminRegistry.emails)
+          ? body.adminRegistry.emails
+              .map((e) => String(e || '').trim().toLowerCase())
+              .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
+          : []
+      );
+      for (const p of cloudPrincipalSet) cloudEmailSet.add(p);
+
+      const lookupNameForEmail = (email: string): string => {
+        const fromIncoming = Array.isArray(body.users)
+          ? body.users.find((u) => u && String(u.email || '').trim().toLowerCase() === email)
+          : undefined;
+        if (fromIncoming?.fullName && String(fromIncoming.fullName).trim()) {
+          return String(fromIncoming.fullName).trim().slice(0, 120);
+        }
+        const fromLocal = db.users.find((u) => u.email.toLowerCase() === email);
+        if (fromLocal?.fullName) return fromLocal.fullName;
+        return email.split('@')[0] || 'Administrador';
+      };
+
+      for (const email of cloudEmailSet) {
+        const existingAcct = db.adminAccounts.find((a) => a.email.toLowerCase() === email);
+        const isPrincipal = email === INITIAL_ADMIN_EMAIL || cloudPrincipalSet.has(email);
+        if (existingAcct) {
+          existingAcct.active = true;
+          if (isPrincipal && existingAcct.role !== 'principal') {
+            existingAcct.role = 'principal';
+            existingAcct.updatedAt = nowIso;
+          }
+        } else {
+          db.adminAccounts.push({
+            email,
+            fullName: lookupNameForEmail(email),
+            role: isPrincipal ? 'principal' : 'sub_principal',
+            active: true,
+            linkedGuideId: null,
+            hasPassword: false,
+            addedAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+      }
+      syncLegacyAdminEmails(db);
+    }
+
     if (Array.isArray(body.users)) {
       const mergedUsers = mergeUserListPreservingConsent(db.users, body.users);
       db.users = mergedUsers.map((u) => {
@@ -8485,6 +8670,10 @@ async function startServer() {
           role: findActiveAdminAccount(db, u.email) ? 'admin' : u.role === 'admin' ? 'admin' : 'member',
         });
       });
+    } else if (body.adminRegistry && typeof body.adminRegistry === 'object') {
+      db.users = db.users.map((u) =>
+        findActiveAdminAccount(db, u.email) ? { ...u, role: 'admin' } : u
+      );
     }
     if (body.eventWhatsappDispatches && typeof body.eventWhatsappDispatches === 'object') {
       db.eventWhatsappDispatches = mergeWhatsappDispatches(
@@ -8513,6 +8702,8 @@ async function startServer() {
       users: db.users.map((u) => toPublicUser(u, findActiveAdminAccount(db, u.email))),
       eventWhatsappDispatches: db.eventWhatsappDispatches || {},
       deletedRecordIds: db.deletedRecordIds,
+      adminAccounts: db.adminAccounts.map((a) => toPublicAdminAccount(a, db)),
+      adminEmails: db.adminEmails,
       contentUpdatedAt: db.contentUpdatedAt || {},
     });
   });

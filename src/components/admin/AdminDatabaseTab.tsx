@@ -141,10 +141,12 @@ export function AdminDatabaseTab({
   const [whatsappModalEventId, setWhatsappModalEventId] = useState<string | null>(null);
   const [manualBlockDocId, setManualBlockDocId] = useState('');
   const [manualBlockReason, setManualBlockReason] = useState('');
+  const [usersViewFilter, setUsersViewFilter] = useState<'active' | 'blocked'>('active');
   const tableSectionRef = useRef<HTMLElement | null>(null);
 
   const openUsersTable = () => {
     setPreviewTab('users');
+    setUsersViewFilter('active');
     setSelectedEventId('all');
     if (newRegistrationsCount > 0) {
       onMarkUsersSeen?.();
@@ -487,6 +489,33 @@ export function AdminDatabaseTab({
       matchesFuzzyQuery(row.map((cell) => String(cell)).join(' '), searchQuery)
     );
   }, [activeSheet, searchQuery]);
+
+  const { activeUserRows, blockedUserRows } = useMemo(() => {
+    if (effectivePreviewTab !== 'users') {
+      return { activeUserRows: filteredRows, blockedUserRows: [] as typeof filteredRows };
+    }
+    const active: typeof filteredRows = [];
+    const blocked: typeof filteredRows = [];
+    for (const row of filteredRows) {
+      const matchedUser = usersById.get(String(row[0]));
+      const userDocNorm = matchedUser?.documentId
+        ? normalizeBlockedDocumentId(matchedUser.documentId)
+        : '';
+      if (userDocNorm && blockedByNormDoc.has(userDocNorm)) {
+        blocked.push(row);
+      } else {
+        active.push(row);
+      }
+    }
+    return { activeUserRows: active, blockedUserRows: blocked };
+  }, [effectivePreviewTab, filteredRows, usersById, blockedByNormDoc]);
+
+  const displayedRows =
+    effectivePreviewTab === 'users'
+      ? usersViewFilter === 'blocked'
+        ? blockedUserRows
+        : activeUserRows
+      : filteredRows;
 
   const isEventListTab = effectivePreviewTab === 'events' || effectivePreviewTab === 'archived';
   const currentTabEventGroups = effectivePreviewTab === 'archived' ? storedGroups : activeGroups;
@@ -1189,7 +1218,47 @@ export function AdminDatabaseTab({
           </div>
         ) : (
           <div className="space-y-4">
-            {effectivePreviewTab === 'users' && (canManageBlockedDocuments || blockedDocuments.length > 0) && (
+            {effectivePreviewTab === 'users' && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F3EFE6]/10 bg-[#121715] px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="users-subtab-active"
+                    onClick={() => setUsersViewFilter('active')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                      usersViewFilter === 'active'
+                        ? 'border-[#3E9E6E]/60 bg-[#0F241A] text-[#6EE2A7]'
+                        : 'border-[#F3EFE6]/15 bg-[#0B0E0D] text-[#9AA59F] hover:text-[#F3EFE6]'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    Personas activas ({activeUserRows.length})
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="users-subtab-blocked"
+                    onClick={() => setUsersViewFilter('blocked')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                      usersViewFilter === 'blocked'
+                        ? 'border-red-500/60 bg-red-950/60 text-red-200'
+                        : 'border-[#F3EFE6]/15 bg-[#0B0E0D] text-[#9AA59F] hover:text-red-200 hover:border-red-500/35'
+                    }`}
+                  >
+                    <Ban className="w-3.5 h-3.5" aria-hidden="true" />
+                    Bloqueadas ({Math.max(blockedUserRows.length, blockedDocuments.length)})
+                  </button>
+                </div>
+                <span className="text-[11px] text-[#9AA59F]">
+                  {usersViewFilter === 'active'
+                    ? 'Las personas bloqueadas se mueven automáticamente a la pestaña Bloqueadas.'
+                    : 'Lista separada de personas y cédulas bloqueadas. Desbloquéalas aquí para devolverlas a Activas.'}
+                </span>
+              </div>
+            )}
+
+            {effectivePreviewTab === 'users' &&
+              usersViewFilter === 'blocked' &&
+              (canManageBlockedDocuments || blockedDocuments.length > 0) && (
               <div
                 data-testid="blocked-documents-panel"
                 className="rounded-xl border border-red-500/30 bg-[#141010] p-4 space-y-3"
@@ -1290,9 +1359,13 @@ export function AdminDatabaseTab({
             )}
 
             <div className="rounded-xl border border-[#F3EFE6]/10 bg-[#0E1311] overflow-hidden">
-            {filteredRows.length === 0 ? (
+            {displayedRows.length === 0 ? (
               <div className="px-5 py-8 text-center text-xs text-[#9AA59F]">
-                No hay registros para mostrar en esta tabla.
+                {effectivePreviewTab === 'users'
+                  ? usersViewFilter === 'blocked'
+                    ? 'No hay personas bloqueadas en esta lista.'
+                    : 'No hay personas activas para mostrar.'
+                  : 'No hay registros para mostrar en esta tabla.'}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1313,7 +1386,7 @@ export function AdminDatabaseTab({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F3EFE6]/8">
-                    {filteredRows.map((row, rIdx) => {
+                    {displayedRows.map((row, rIdx) => {
                       const matchedUser =
                         effectivePreviewTab === 'users' ? usersById.get(String(row[0])) : undefined;
                       const userDocNorm = matchedUser?.documentId
@@ -1422,8 +1495,13 @@ export function AdminDatabaseTab({
 
             <div className="px-5 py-3.5 border-t border-[#F3EFE6]/10 bg-[#0B0E0D]/90 flex flex-col gap-3">
               <p className="text-[11px] font-mono text-[#9AA59F]">
-                {activeSheet.name} · {activeSheet.rows.length}{' '}
-                {activeSheet.rows.length === 1 ? 'registro' : 'registros'}
+                {effectivePreviewTab === 'users'
+                  ? usersViewFilter === 'blocked'
+                    ? 'Personas bloqueadas'
+                    : 'Personas activas'
+                  : activeSheet.name}{' '}
+                · {displayedRows.length}{' '}
+                {displayedRows.length === 1 ? 'registro' : 'registros'}
               </p>
               <button
                 type="button"

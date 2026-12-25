@@ -892,6 +892,28 @@ export const tribuApi = {
     rawCode: string;
     expeditionId?: string;
   }): Promise<QrCheckInResponse> => {
+    const invokeCloudCheckIn = async (): Promise<QrCheckInResponse> => {
+      const cloudRes = await handleStaticCloudRequest('/api/admin/reservations/check-in', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (typeof cloudRes.data.outcome === 'string') {
+        return cloudRes.data as unknown as QrCheckInResponse;
+      }
+      if (cloudRes.status >= 400) {
+        const msg =
+          typeof cloudRes.data.message === 'string' && cloudRes.data.message.trim()
+            ? cloudRes.data.message.trim()
+            : 'No se pudo procesar el escaneo del código QR.';
+        throw new ApiError(msg, cloudRes.status);
+      }
+      return cloudRes.data as unknown as QrCheckInResponse;
+    };
+
+    if (isStaticCloudMode()) {
+      return invokeCloudCheckIn();
+    }
+
     const mergedHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-Requested-With': 'XMLHttpRequest',
@@ -908,12 +930,21 @@ export const tribuApi = {
         body: JSON.stringify(payload),
       });
     } catch {
-      throw new ApiError(
-        'No se pudo conectar con el servidor. Verifica tu conexión e inténtalo de nuevo.',
-        0
-      );
+      markStaticCloudMode();
+      return invokeCloudCheckIn();
     }
     const rawText = await res.text().catch(() => '');
+    const contentType = res.headers.get('content-type') || '';
+    if (
+      res.status === 404 ||
+      res.status === 405 ||
+      res.status === 502 ||
+      res.status === 503 ||
+      contentType.includes('text/html')
+    ) {
+      markStaticCloudMode();
+      return invokeCloudCheckIn();
+    }
     let data: Record<string, unknown> = {};
     if (rawText) {
       try {
@@ -1210,6 +1241,7 @@ export const tribuApi = {
     users?: Partial<MemberUser>[] | null;
     eventWhatsappDispatches?: Record<string, EventWhatsappDispatch> | null;
     deletedRecordIds?: Partial<DeletedRecordIds> | null;
+    adminRegistry?: { emails: string[]; principalEmails: string[] } | null;
     cloudTimestamps?: SectionTimestamps;
   }) =>
     request<{
@@ -1227,6 +1259,8 @@ export const tribuApi = {
       users?: MemberUser[];
       eventWhatsappDispatches?: Record<string, EventWhatsappDispatch>;
       deletedRecordIds?: DeletedRecordIds;
+      adminAccounts?: AdminAccount[];
+      adminEmails?: string[];
       contentUpdatedAt?: SectionTimestamps;
     }>('/api/admin/sync-from-cloud', {
       method: 'POST',

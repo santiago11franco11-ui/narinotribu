@@ -28,15 +28,23 @@ import type {
 import { getAdminPermissions, PRIMARY_ADMIN_EMAIL } from './adminPermissions';
 import {
   canWriteToCloud,
+  collectReferencedMediaUrls,
+  deleteStaffAccountFromCloud,
+  loadBlockedDocumentsFromCloud,
   loadCloudSiteState,
+  loadMyStaffAccountFromCloud,
   loadOperationalCloudState,
+  loadStaffAccountsFromCloud,
+  loadStaffInvitationsFromCloud,
   loadUserProfileFromCloud,
+  pruneReplacedCloudMedia,
   readCachedCloudSiteState,
   recordAdminTombstoneInCloud,
   saveInquiryToCloud,
   saveOrderToCloud,
   saveReservationToCloud,
   saveSiteConfigToCloud,
+  saveStaffAccountToCloud,
   saveUserProfileToCloud,
   syncAdminsRegistryToCloud,
   syncExpeditionsToCloud,
@@ -47,6 +55,7 @@ import {
   uploadImageToCloudMedia,
   uploadReceiptToCloudMedia,
 } from './cloudStore';
+import { handleStaticCloudExtraRequest } from './cloudFallbackExtras';
 import { sanitizeDocId } from './cloudSyncHelpers';
 import {
   appendConsentVersionHistory,
@@ -133,15 +142,16 @@ async function waitForFirebaseAuthReady(timeoutMs = 1500): Promise<void> {
 async function resolveAdminRegistry(): Promise<{
   emails: string[];
   principalEmails: string[];
+  readable: boolean;
 }> {
   const founder = PRIMARY_ADMIN_EMAIL.trim().toLowerCase();
   if (!auth.currentUser || !auth.currentUser.emailVerified) {
-    return { emails: [founder], principalEmails: [founder] };
+    return { emails: [founder], principalEmails: [founder], readable: false };
   }
   try {
     const snap = await getDoc(doc(db, 'admins_registry', 'main'));
     if (!snap.exists()) {
-      return { emails: [founder], principalEmails: [founder] };
+      return { emails: [founder], principalEmails: [founder], readable: true };
     }
     const data = snap.data() as { emails?: unknown; principalEmails?: unknown };
     const principalEmails = Array.from(
@@ -161,26 +171,47 @@ async function resolveAdminRegistry(): Promise<{
           : []),
       ])
     );
-    return { emails, principalEmails };
+    return { emails, principalEmails, readable: true };
   } catch {
-    return { emails: [founder], principalEmails: [founder] };
+    return { emails: [founder], principalEmails: [founder], readable: false };
   }
 }
 
-async function resolveUserAdminRole(email: string): Promise<{
+async function resolveUserAdminRole(
+  email: string,
+  existingRole?: 'admin' | 'member'
+): Promise<{
   role: 'admin' | 'member';
   adminRole?: AdminRole;
+  linkedGuideId?: string | null;
 }> {
   const clean = email.trim().toLowerCase();
   const founder = PRIMARY_ADMIN_EMAIL.trim().toLowerCase();
   if (!clean) return { role: 'member' };
   if (clean === founder) return { role: 'admin', adminRole: 'principal' };
 
+  const staffAcct = await loadMyStaffAccountFromCloud(clean);
+  if (staffAcct && staffAcct.active) {
+    return {
+      role: 'admin',
+      adminRole: staffAcct.role,
+      linkedGuideId: staffAcct.linkedGuideId ?? null,
+    };
+  }
+  if (staffAcct && !staffAcct.active) {
+    return { role: 'member' };
+  }
+
   const registry = await resolveAdminRegistry();
   if (registry.principalEmails.includes(clean)) {
     return { role: 'admin', adminRole: 'principal' };
   }
   if (registry.emails.includes(clean)) {
+    return { role: 'admin', adminRole: 'sub_principal' };
+  }
+  // Never strip an already-assigned role solely because a non-principal staff member
+  // cannot read admins_registry/main (Firestore restricts get to principals).
+  if (!registry.readable && existingRole === 'admin') {
     return { role: 'admin', adminRole: 'sub_principal' };
   }
   return { role: 'member' };
@@ -218,7 +249,7 @@ async function buildMemberFromFirebaseUser(
   const email = fbUser.email.trim().toLowerCase();
   const existing =
     cloudProfileOverride || (await loadUserProfileFromCloud(fbUser.uid).catch(() => null));
-  const { role, adminRole } = await resolveUserAdminRole(email);
+  const { role, adminRole, linkedGuideId } = await resolveUserAdminRole(email, existing?.role);
 
   const member: MemberUser = {
     id: existing?.id || `usr-${fbUser.uid.slice(0, 10)}`,
@@ -228,6 +259,7 @@ async function buildMemberFromFirebaseUser(
     city: existing?.city || 'Pasto, Nariño',
     role,
     ...(adminRole ? { adminRole } : {}),
+    ...(linkedGuideId !== undefined ? { linkedGuideId } : existing?.linkedGuideId ? { linkedGuideId: existing.linkedGuideId } : {}),
     authProvider: 'google',
     joinedAt: existing?.joinedAt || new Date().toISOString(),
     documentType: existing?.documentType,
@@ -277,25 +309,56 @@ async function loadMyReservationsAndOrders(user: MemberUser): Promise<{
   return { userReservations, userOrders };
 }
 
-function buildAdminAccountsFromRegistry(registry: {
-  emails: string[];
-  principalEmails: string[];
-}): AdminAccount[] {
+function buildMergedAdminAccounts(
+  registry: { emails: string[]; principalEmails: string[] },
+  staffAccounts: AdminAccount[]
+): AdminAccount[] {
   const founder = PRIMARY_ADMIN_EMAIL.trim().toLowerCase();
   const now = new Date().toISOString();
-  return registry.emails.map((email) => {
-    const isFounder = email === founder;
-    const isPrincipal = isFounder || registry.principalEmails.includes(email);
-    return {
-      email,
-      fullName: isFounder ? 'Administrador Principal' : email.split('@')[0],
-      role: isPrincipal ? 'principal' : 'sub_principal',
+  const byEmail = new Map<string, AdminAccount>();
+
+  for (const acct of staffAccounts) {
+    const email = acct.email.trim().toLowerCase();
+    if (email) byEmail.set(email, { ...acct, email });
+  }
+
+  for (const email of registry.emails) {
+    const clean = email.trim().toLowerCase();
+    if (!clean) continue;
+    const isFounder = clean === founder;
+    const isPrincipal = isFounder || registry.principalEmails.includes(clean);
+    const existing = byEmail.get(clean);
+    if (existing) {
+      byEmail.set(clean, {
+        ...existing,
+        ...(isFounder ? { role: 'principal', active: true } : isPrincipal ? { role: 'principal' } : {}),
+      });
+    } else {
+      byEmail.set(clean, {
+        email: clean,
+        fullName: isFounder ? 'Administrador Principal' : clean.split('@')[0],
+        role: isPrincipal ? 'principal' : 'sub_principal',
+        linkedGuideId: null,
+        active: true,
+        addedAt: now,
+        updatedAt: now,
+      });
+    }
+  }
+
+  if (!byEmail.has(founder)) {
+    byEmail.set(founder, {
+      email: founder,
+      fullName: 'Administrador Principal',
+      role: 'principal',
       linkedGuideId: null,
       active: true,
       addedAt: now,
       updatedAt: now,
-    };
-  });
+    });
+  }
+
+  return Array.from(byEmail.values());
 }
 
 function parseBody(body: BodyInit | null | undefined): Record<string, unknown> {
@@ -473,10 +536,6 @@ export async function handleStaticCloudRequest(
     return ok({ user: updated });
   }
 
-  if (path === '/api/staff-invitations/mine' && method === 'GET') {
-    return ok({ invitations: [] });
-  }
-
   if (path === '/api/admin/status' && method === 'GET') {
     const email = auth.currentUser?.email || '';
     const { role, adminRole } = await resolveUserAdminRole(email);
@@ -485,16 +544,6 @@ export async function handleStaticCloudRequest(
       hasLocalPassword: false,
       isAdmin: role === 'admin',
       adminRole: adminRole || null,
-    });
-  }
-
-  if (path === '/api/travelers/lookup' && method === 'GET') {
-    void params;
-    return ok({
-      found: false,
-      profile: null,
-      alreadyRegisteredInEvent: false,
-      ownedByOtherAccount: false,
     });
   }
 
@@ -833,11 +882,16 @@ export async function handleStaticCloudRequest(
     if (!user || user.role !== 'admin' || !user.adminRole) {
       return fail('Se requiere una cuenta de administrador autorizada.', 403);
     }
-    const [state, op, registry] = await Promise.all([
-      loadMergedSiteState(),
-      loadOperationalCloudState({ isAdmin: true, uid: auth.currentUser?.uid }),
-      resolveAdminRegistry(),
-    ]);
+    const [state, op, registry, staffAccounts, staffInvitations, blockedDocuments] =
+      await Promise.all([
+        loadMergedSiteState(),
+        loadOperationalCloudState({ isAdmin: true, uid: auth.currentUser?.uid }),
+        resolveAdminRegistry(),
+        loadStaffAccountsFromCloud(),
+        loadStaffInvitationsFromCloud(),
+        loadBlockedDocumentsFromCloud(),
+      ]);
+    const adminAccounts = buildMergedAdminAccounts(registry, staffAccounts);
     const overview: AdminOverviewPayload = {
       users: op.users,
       reservations: op.reservations,
@@ -847,17 +901,17 @@ export async function handleStaticCloudRequest(
       mediaLibrary: [],
       usersCount: op.users.length,
       siteConfig: state.siteConfig,
-      adminEmails: registry.emails,
-      adminAccounts: buildAdminAccountsFromRegistry(registry),
+      adminEmails: adminAccounts.filter((a) => a.active).map((a) => a.email),
+      adminAccounts,
       primaryAdminEmail: PRIMARY_ADMIN_EMAIL,
       currentAdminRole: user.adminRole,
       currentAdminEmail: user.email,
-      linkedGuideId: null,
+      linkedGuideId: user.linkedGuideId ?? null,
       permissions: getAdminPermissions(user.adminRole),
       hasLocalPassword: false,
       hasOwnPassword: false,
-      staffInvitations: [],
-      blockedDocuments: [],
+      staffInvitations,
+      blockedDocuments,
       newRegistrationsCount: 0,
       analyticsBuckets: [],
       eventWhatsappDispatches: op.eventWhatsappDispatches,
@@ -902,8 +956,11 @@ export async function handleStaticCloudRequest(
 
   if ((path === '/api/admin/site-config' || path === '/api/admin/store-header') && method === 'PUT') {
     const state = await loadMergedSiteState();
+    const prevUrls = Array.from(collectReferencedMediaUrls({ siteConfig: state.siteConfig }));
     const nextConfig: SiteConfig = { ...state.siteConfig, ...(body as Partial<SiteConfig>) };
     await saveSiteConfigToCloud(nextConfig);
+    const nextRefs = collectReferencedMediaUrls({ ...state, siteConfig: nextConfig });
+    void pruneReplacedCloudMedia(prevUrls, nextRefs);
     return ok({ siteConfig: nextConfig });
   }
 
@@ -979,15 +1036,24 @@ export async function handleStaticCloudRequest(
     };
     const nextGuides = state.guides.map((g, i) => (i === idx ? updated : g));
     await syncGuidesToCloud(nextGuides);
+    if (current.photoUrl && current.photoUrl !== updated.photoUrl) {
+      const nextRefs = collectReferencedMediaUrls({ ...state, guides: nextGuides });
+      void pruneReplacedCloudMedia([current.photoUrl], nextRefs);
+    }
     return ok({ guide: updated, guides: nextGuides, expeditions: state.expeditions });
   }
 
   if (guideMatch && method === 'DELETE') {
     const id = decodeURIComponent(guideMatch[1]);
     const state = await loadMergedSiteState();
+    const removed = state.guides.find((g) => g.id === id);
     const nextGuides = state.guides.filter((g) => g.id !== id);
     await syncGuidesToCloud(nextGuides);
     await recordAdminTombstoneInCloud('guides', id);
+    if (removed?.photoUrl) {
+      const nextRefs = collectReferencedMediaUrls({ ...state, guides: nextGuides });
+      void pruneReplacedCloudMedia([removed.photoUrl], nextRefs);
+    }
     return ok({ guides: nextGuides });
   }
 
@@ -1010,18 +1076,28 @@ export async function handleStaticCloudRequest(
     const state = await loadMergedSiteState();
     const idx = state.expeditions.findIndex((e) => e.id === id);
     if (idx === -1) return fail('Expedición no encontrada.', 404);
-    const updated = { ...state.expeditions[idx], ...(body as Partial<Expedition>) } as Expedition;
+    const current = state.expeditions[idx];
+    const prevUrls = Array.from(collectReferencedMediaUrls({ expeditions: [current] }));
+    const updated = { ...current, ...(body as Partial<Expedition>) } as Expedition;
     const nextExps = state.expeditions.map((e, i) => (i === idx ? updated : e));
     await syncExpeditionsToCloud(nextExps);
+    const nextRefs = collectReferencedMediaUrls({ ...state, expeditions: nextExps });
+    void pruneReplacedCloudMedia(prevUrls, nextRefs);
     return ok({ expedition: updated, expeditions: nextExps });
   }
 
   if (expMatch && method === 'DELETE') {
     const id = decodeURIComponent(expMatch[1]);
     const state = await loadMergedSiteState();
+    const removed = state.expeditions.find((e) => e.id === id);
+    const prevUrls = removed ? Array.from(collectReferencedMediaUrls({ expeditions: [removed] })) : [];
     const nextExps = state.expeditions.filter((e) => e.id !== id);
     await syncExpeditionsToCloud(nextExps);
     await recordAdminTombstoneInCloud('expeditions', id);
+    if (prevUrls.length > 0) {
+      const nextRefs = collectReferencedMediaUrls({ ...state, expeditions: nextExps });
+      void pruneReplacedCloudMedia(prevUrls, nextRefs);
+    }
     return ok({ expeditions: nextExps });
   }
 
@@ -1044,18 +1120,28 @@ export async function handleStaticCloudRequest(
     const state = await loadMergedSiteState();
     const idx = state.products.findIndex((p) => p.id === id);
     if (idx === -1) return fail('Producto no encontrado.', 404);
-    const updated = { ...state.products[idx], ...(body as Partial<Product>) } as Product;
+    const current = state.products[idx];
+    const updated = { ...current, ...(body as Partial<Product>) } as Product;
     const nextProds = state.products.map((p, i) => (i === idx ? updated : p));
     await syncProductsToCloud(nextProds);
+    if (current.imageUrl && current.imageUrl !== updated.imageUrl) {
+      const nextRefs = collectReferencedMediaUrls({ ...state, products: nextProds });
+      void pruneReplacedCloudMedia([current.imageUrl], nextRefs);
+    }
     return ok({ product: updated, products: nextProds });
   }
 
   if (prodMatch && method === 'DELETE') {
     const id = decodeURIComponent(prodMatch[1]);
     const state = await loadMergedSiteState();
+    const removed = state.products.find((p) => p.id === id);
     const nextProds = state.products.filter((p) => p.id !== id);
     await syncProductsToCloud(nextProds);
     await recordAdminTombstoneInCloud('products', id);
+    if (removed?.imageUrl) {
+      const nextRefs = collectReferencedMediaUrls({ ...state, products: nextProds });
+      void pruneReplacedCloudMedia([removed.imageUrl], nextRefs);
+    }
     return ok({ products: nextProds });
   }
 
@@ -1105,23 +1191,33 @@ export async function handleStaticCloudRequest(
         ? incoming.bodyText.split('\n').map((l) => l.trim()).filter(Boolean)
         : state.posts[idx].body;
     delete incoming.bodyText;
+    const currentPost = state.posts[idx];
+    const prevUrls = Array.from(collectReferencedMediaUrls({ posts: [currentPost] }));
     const updated: CommunityPost = {
-      ...state.posts[idx],
+      ...currentPost,
       ...incoming,
       body: nextBody,
       excerpt: incoming.excerpt || nextBody.join(' ').slice(0, 140),
     };
     const nextPosts = state.posts.map((p, i) => (i === idx ? updated : p));
     await syncPostsToCloud(nextPosts);
+    const nextRefs = collectReferencedMediaUrls({ ...state, posts: nextPosts });
+    void pruneReplacedCloudMedia(prevUrls, nextRefs);
     return ok({ post: updated, posts: nextPosts });
   }
 
   if (postMatch && method === 'DELETE') {
     const id = decodeURIComponent(postMatch[1]);
     const state = await loadMergedSiteState();
+    const removed = state.posts.find((p) => p.id === id);
+    const prevUrls = removed ? Array.from(collectReferencedMediaUrls({ posts: [removed] })) : [];
     const nextPosts = state.posts.filter((p) => p.id !== id);
     await syncPostsToCloud(nextPosts);
     await recordAdminTombstoneInCloud('posts', id);
+    if (prevUrls.length > 0) {
+      const nextRefs = collectReferencedMediaUrls({ ...state, posts: nextPosts });
+      void pruneReplacedCloudMedia(prevUrls, nextRefs);
+    }
     return ok({ posts: nextPosts });
   }
 
@@ -1163,28 +1259,35 @@ export async function handleStaticCloudRequest(
     return ok({ reviews: nextReviews });
   }
 
-  // Staff accounts via Firestore admins_registry
+  // Staff accounts via Firestore admins_registry + staff_accounts (preserves exact roles)
   if ((path === '/api/admin/admins' || path === '/api/admin/staff-accounts') && method === 'POST') {
-    const registry = await resolveAdminRegistry();
-    const accounts = buildAdminAccountsFromRegistry(registry);
+    const [registry, existingStaff] = await Promise.all([
+      resolveAdminRegistry(),
+      loadStaffAccountsFromCloud(),
+    ]);
+    const accounts = buildMergedAdminAccounts(registry, existingStaff);
     const email = String(body.email || '').trim().toLowerCase();
     const role = (body.role as AdminRole) || 'sub_principal';
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return fail('Ingresa un correo válido.', 400);
     }
+    const newAccount: AdminAccount = {
+      email,
+      fullName: String(body.fullName || email.split('@')[0]),
+      role,
+      linkedGuideId: (body.linkedGuideId as string | null) ?? null,
+      active: body.active !== false,
+      addedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
     const nextAccounts: AdminAccount[] = [
       ...accounts.filter((a) => a.email !== email),
-      {
-        email,
-        fullName: String(body.fullName || email.split('@')[0]),
-        role,
-        linkedGuideId: (body.linkedGuideId as string | null) ?? null,
-        active: body.active !== false,
-        addedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
+      newAccount,
     ];
-    await syncAdminsRegistryToCloud(nextAccounts);
+    await Promise.all([
+      syncAdminsRegistryToCloud(nextAccounts, { mode: 'merge' }),
+      saveStaffAccountToCloud(newAccount).catch(() => {}),
+    ]);
     return ok(
       {
         adminEmails: nextAccounts.filter((a) => a.active).map((a) => a.email),
@@ -1197,23 +1300,38 @@ export async function handleStaticCloudRequest(
   const adminEmailMatch = path.match(/^\/api\/admin\/admins\/([^/]+)$/);
   if (adminEmailMatch && method === 'PATCH') {
     const email = decodeURIComponent(adminEmailMatch[1]).trim().toLowerCase();
-    const registry = await resolveAdminRegistry();
-    const accounts = buildAdminAccountsFromRegistry(registry);
-    const nextAccounts = accounts.map((a) =>
-      a.email === email
-        ? {
-            ...a,
-            ...(typeof body.fullName === 'string' ? { fullName: body.fullName } : {}),
-            ...(typeof body.role === 'string' ? { role: body.role as AdminRole } : {}),
-            ...(body.active !== undefined ? { active: Boolean(body.active) } : {}),
-            ...(body.linkedGuideId !== undefined
-              ? { linkedGuideId: (body.linkedGuideId as string | null) ?? null }
-              : {}),
-            updatedAt: new Date().toISOString(),
-          }
-        : a
-    );
-    await syncAdminsRegistryToCloud(nextAccounts);
+    const [registry, existingStaff] = await Promise.all([
+      resolveAdminRegistry(),
+      loadStaffAccountsFromCloud(),
+    ]);
+    const accounts = buildMergedAdminAccounts(registry, existingStaff);
+    const prevAccount = accounts.find((a) => a.email === email);
+    let updatedAccount: AdminAccount | undefined;
+    const nextAccounts = accounts.map((a) => {
+      if (a.email !== email) return a;
+      updatedAccount = {
+        ...a,
+        ...(typeof body.fullName === 'string' ? { fullName: body.fullName } : {}),
+        ...(typeof body.role === 'string' ? { role: body.role as AdminRole } : {}),
+        ...(body.active !== undefined ? { active: Boolean(body.active) } : {}),
+        ...(body.linkedGuideId !== undefined
+          ? { linkedGuideId: (body.linkedGuideId as string | null) ?? null }
+          : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      return updatedAccount;
+    });
+    const isExplicitRemovalOrDemotion =
+      body.active === false ||
+      (typeof body.role === 'string' &&
+        prevAccount?.role === 'principal' &&
+        body.role !== 'principal');
+    await Promise.all([
+      syncAdminsRegistryToCloud(nextAccounts, {
+        mode: isExplicitRemovalOrDemotion ? 'replace' : 'merge',
+      }),
+      updatedAccount ? saveStaffAccountToCloud(updatedAccount).catch(() => {}) : Promise.resolve(),
+    ]);
     return ok({
       adminEmails: nextAccounts.filter((a) => a.active).map((a) => a.email),
       adminAccounts: nextAccounts,
@@ -1225,9 +1343,17 @@ export async function handleStaticCloudRequest(
     if (email === PRIMARY_ADMIN_EMAIL.trim().toLowerCase()) {
       return fail('No se puede eliminar la cuenta fundadora principal.', 400);
     }
-    const registry = await resolveAdminRegistry();
-    const nextAccounts = buildAdminAccountsFromRegistry(registry).filter((a) => a.email !== email);
-    await syncAdminsRegistryToCloud(nextAccounts);
+    const [registry, existingStaff] = await Promise.all([
+      resolveAdminRegistry(),
+      loadStaffAccountsFromCloud(),
+    ]);
+    const nextAccounts = buildMergedAdminAccounts(registry, existingStaff).filter(
+      (a) => a.email !== email
+    );
+    await Promise.all([
+      syncAdminsRegistryToCloud(nextAccounts, { mode: 'replace' }),
+      deleteStaffAccountFromCloud(email),
+    ]);
     return ok({
       adminEmails: nextAccounts.filter((a) => a.active).map((a) => a.email),
       adminAccounts: nextAccounts,
@@ -1317,15 +1443,28 @@ export async function handleStaticCloudRequest(
   }
 
   if ((path === '/api/admin/users/mark-seen' || path === '/api/admin/mark-users-seen') && method === 'POST') {
-    return ok({ ok: true, lastSeenNewUsersAt: new Date().toISOString(), newRegistrationsCount: 0 });
+    const nowIso = new Date().toISOString();
+    try {
+      window.localStorage.setItem('narino_tribu_last_seen_users_at', nowIso);
+    } catch {
+      // ignore storage errors
+    }
+    return ok({ ok: true, lastSeenNewUsersAt: nowIso, newRegistrationsCount: 0 });
   }
 
   if (path === '/api/analytics/track' && method === 'POST') {
     return ok({ ok: true });
   }
 
-  return fail(
-    'Esta acción requiere el servidor Node.js. En Cloudflare (sin Node.js) funcionan el inicio con Google, el catálogo, las reservas, la tienda y la edición principal en Firebase Firestore.',
-    501
-  );
+  // Handle all remaining Cloudflare/Firestore endpoints (invitations, blocked docs, QR check-in, payments, comments, support threads, WhatsApp campaigns, etc.)
+  const extraResult = await handleStaticCloudExtraRequest(path, method, body, params, {
+    ok,
+    fail,
+    makeShortId,
+    loadMergedSiteState,
+    buildMemberFromFirebaseUser,
+  });
+  if (extraResult) return extraResult;
+
+  return fail('La acción solicitada no está disponible o no fue encontrada.', 404);
 }

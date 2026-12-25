@@ -216,6 +216,7 @@ export default function App() {
     const hasOperationalData = Boolean(
       opCloud &&
         (opCloud.hasData ||
+          Boolean(opCloud.adminRegistry) ||
           Object.values(opCloud.deletedRecordIds || {}).some(
             (arr) => Array.isArray(arr) && arr.length > 0
           ))
@@ -244,6 +245,7 @@ export default function App() {
               users: opCloud.users,
               eventWhatsappDispatches: opCloud.eventWhatsappDispatches,
               deletedRecordIds: opCloud.deletedRecordIds,
+              adminRegistry: opCloud.adminRegistry ?? undefined,
             }
           : {}),
       });
@@ -794,7 +796,7 @@ export default function App() {
         overviewData?.adminAccounts &&
         overviewData.currentAdminRole === 'principal'
       ) {
-        await syncAdminsRegistryToCloud(overviewData.adminAccounts);
+        await syncAdminsRegistryToCloud(overviewData.adminAccounts, { mode: 'merge' });
       }
       await Promise.all([
         saveAllSiteStateToCloud({
@@ -1113,6 +1115,9 @@ export default function App() {
             </div>
             <p>
               Ecoturismo comunitario, rutas ancestrales y cultura viva · Pasto, Nariño — Colombia.
+            </p>
+            <p className="text-[11px] text-[#9AA59F]/85">
+              Página diseñada por <span className="font-semibold text-[#F3EFE6]/90">Explora Sin Fronteras</span>
             </p>
           </div>
           <nav aria-label="Enlaces de pie de página" className="flex flex-wrap items-center gap-y-2 gap-x-3">

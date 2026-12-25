@@ -76,6 +76,103 @@ service cloud.firestore {
       return !(field in data) || data[field] == null || data[field] is map;
     }
 
+    function staffInviteDocIdForEmail(email) {
+      return 'inv_' + email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function staffAccountDocIdForEmail(email) {
+      return 'stf_' + email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isTransitioningPendingInviteToAccepted() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/staff_invitations/$(staffInviteDocIdForEmail(request.auth.token.email.lower())))
+        && get(/databases/$(database)/documents/staff_invitations/$(staffInviteDocIdForEmail(request.auth.token.email.lower()))).data.email == request.auth.token.email.lower()
+        && get(/databases/$(database)/documents/staff_invitations/$(staffInviteDocIdForEmail(request.auth.token.email.lower()))).data.status == 'pending'
+        && existsAfter(/databases/$(database)/documents/staff_invitations/$(staffInviteDocIdForEmail(request.auth.token.email.lower())))
+        && getAfter(/databases/$(database)/documents/staff_invitations/$(staffInviteDocIdForEmail(request.auth.token.email.lower()))).data.email == request.auth.token.email.lower()
+        && getAfter(/databases/$(database)/documents/staff_invitations/$(staffInviteDocIdForEmail(request.auth.token.email.lower()))).data.status == 'accepted';
+    }
+
+    function canSelfAcceptIntoRegistry() {
+      return isTransitioningPendingInviteToAccepted()
+        && incoming().emails.hasAll(existing().emails)
+        && incoming().emails.size() <= existing().emails.size() + 1
+        && request.auth.token.email.lower() in incoming().emails
+        && incoming().principalEmails.hasAll(existing().principalEmails)
+        && (
+          incoming().principalEmails.size() == existing().principalEmails.size()
+          || (
+            get(/databases/$(database)/documents/staff_invitations/$(staffInviteDocIdForEmail(request.auth.token.email.lower()))).data.role == 'principal'
+            && incoming().principalEmails.size() == existing().principalEmails.size() + 1
+            && request.auth.token.email.lower() in incoming().principalEmails
+          )
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly(['emails', 'principalEmails', 'updatedBy', 'updatedAt']);
+    }
+
+    function isValidStaffInvitation(data, inviteId) {
+      return data.keys().hasAll(['id', 'email', 'fullName', 'role', 'invitedBy', 'status', 'createdAt', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'email', 'fullName', 'role', 'linkedGuideId', 'message',
+          'invitedBy', 'invitedByName', 'status', 'createdAt', 'respondedAt',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == inviteId && isValidId(data.id)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.email == data.email.lower()
+        && data.id == staffInviteDocIdForEmail(data.email)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.role is string && data.role in ['guia', 'sub_principal', 'principal']
+        && isOptString(data, 'linkedGuideId', 128)
+        && isOptString(data, 'message', 500)
+        && data.invitedBy is string && data.invitedBy.size() >= 5 && data.invitedBy.size() <= 160
+        && isOptString(data, 'invitedByName', 120)
+        && data.status is string && data.status in ['pending', 'accepted', 'rejected', 'cancelled']
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && isOptString(data, 'respondedAt', 40)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStaffAccount(data, accountId) {
+      return data.keys().hasAll(['id', 'email', 'fullName', 'role', 'active', 'addedAt', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'email', 'fullName', 'role', 'active', 'linkedGuideId',
+          'addedAt', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == accountId && isValidId(data.id)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.email == data.email.lower()
+        && data.id == staffAccountDocIdForEmail(data.email)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.role is string && data.role in ['principal', 'sub_principal', 'editor', 'guia']
+        && data.active is bool
+        && isOptString(data, 'linkedGuideId', 128)
+        && data.addedAt is string && data.addedAt.size() <= 40
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBlockedDocument(data, docId) {
+      return data.keys().hasAll(['id', 'documentIdNormalized', 'documentIdDisplay', 'blockedByEmail', 'blockedAt', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'documentIdNormalized', 'documentIdDisplay', 'fullName', 'email',
+          'reason', 'blockedByEmail', 'blockedAt', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.documentIdNormalized is string && data.documentIdNormalized.size() >= 3 && data.documentIdNormalized.size() <= 64
+        && data.documentIdDisplay is string && data.documentIdDisplay.size() >= 3 && data.documentIdDisplay.size() <= 64
+        && isOptString(data, 'fullName', 120)
+        && isOptString(data, 'email', 160)
+        && isOptString(data, 'reason', 400)
+        && data.blockedByEmail is string && data.blockedByEmail.size() >= 5 && data.blockedByEmail.size() <= 160
+        && data.blockedAt is string && data.blockedAt.size() <= 40
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt == request.time;
+    }
+
     // Pillar 2: Validation Blueprints (Anti-Update-Gap)
     function isValidAdminsRegistry(data, docId) {
       return data.keys().hasAll(['id', 'emails', 'principalEmails', 'updatedBy', 'updatedAt'])
@@ -441,13 +538,80 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
-    // Dynamic Email-Keyed Admin Registry (Managed strictly by active Principal admins)
+    // Dynamic Email-Keyed Admin Registry (Managed strictly by active Principal admins or atomic acceptance of a pending invite)
     match /admins_registry/{docId} {
       allow get: if isValidId(docId) && docId == 'main' && isPrincipal();
       allow list: if false;
       allow create: if isSignedIn() && isValidId(docId) && docId == 'main' && isValidAdminsRegistry(incoming(), docId) && isPrincipal();
-      allow update: if isSignedIn() && isValidId(docId) && docId == 'main' && isValidAdminsRegistry(incoming(), docId) && (!('id' in existing()) || incoming().id == existing().id) && isPrincipal();
+      allow update: if isSignedIn() && isValidId(docId) && docId == 'main' && isValidAdminsRegistry(incoming(), docId) && (!('id' in existing()) || incoming().id == existing().id) && (isPrincipal() || canSelfAcceptIntoRegistry());
       allow delete: if false;
+    }
+
+    // Staff Role Invitations (Created by Principals, accepted/rejected by the exact invited verified email)
+    match /staff_invitations/{inviteId} {
+      allow get: if isValidId(inviteId) && (isPrincipal() || (isSignedIn() && request.auth.token.email is string && (resource == null || existing().email == request.auth.token.email.lower())));
+      allow list: if isPrincipal() || (isSignedIn() && request.auth.token.email is string && resource.data.email == request.auth.token.email.lower());
+      allow create: if isSignedIn() && isValidId(inviteId) && isValidStaffInvitation(incoming(), inviteId) && isPrincipal();
+      allow update: if isSignedIn()
+        && isValidId(inviteId)
+        && isValidStaffInvitation(incoming(), inviteId)
+        && (!('id' in existing()) || incoming().id == existing().id)
+        && (
+          isPrincipal()
+          || (
+            request.auth.token.email is string
+            && existing().email == request.auth.token.email.lower()
+            && existing().status == 'pending'
+            && incoming().status in ['accepted', 'rejected']
+            && incoming().email == existing().email
+            && incoming().role == existing().role
+            && incoming().invitedBy == existing().invitedBy
+            && incoming().createdAt == existing().createdAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedAt', 'updatedBy', 'updatedAt'])
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(inviteId) && isPrincipal();
+    }
+
+    // Staff Account Metadata (Preserves exact principal, sub_principal, editor, and guia roles)
+    match /staff_accounts/{accountId} {
+      allow get: if isValidId(accountId) && (isAdmin() || (isSignedIn() && request.auth.token.email is string && (resource == null || existing().email == request.auth.token.email.lower())));
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(accountId)
+        && isValidStaffAccount(incoming(), accountId)
+        && (
+          isPrincipal()
+          || (
+            isTransitioningPendingInviteToAccepted()
+            && incoming().email == request.auth.token.email.lower()
+            && incoming().active == true
+            && incoming().role == get(/databases/$(database)/documents/staff_invitations/$(staffInviteDocIdForEmail(request.auth.token.email.lower()))).data.role
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidId(accountId)
+        && isValidStaffAccount(incoming(), accountId)
+        && (!('id' in existing()) || incoming().id == existing().id)
+        && (
+          isPrincipal()
+          || (
+            isTransitioningPendingInviteToAccepted()
+            && incoming().email == request.auth.token.email.lower()
+            && incoming().active == true
+            && incoming().role == get(/databases/$(database)/documents/staff_invitations/$(staffInviteDocIdForEmail(request.auth.token.email.lower()))).data.role
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(accountId) && isPrincipal();
+    }
+
+    // Blocked Document Numbers (Managed strictly by active admins)
+    match /blocked_documents/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(docId) && isValidBlockedDocument(incoming(), docId) && isAdmin();
+      allow update: if isSignedIn() && isValidId(docId) && isValidBlockedDocument(incoming(), docId) && (!('id' in existing()) || incoming().id == existing().id) && isAdmin();
+      allow delete: if isValidId(docId) && isAdmin();
     }
 
     // Global Site Configuration (Public Read, Admin Write)
