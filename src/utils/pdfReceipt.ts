@@ -354,24 +354,6 @@ function drawPartiesAndQr(params: {
   return startY + qrCardH + 3.5;
 }
 
-function drawDianResolutionBar(
-  doc: jsPDF,
-  invoice: ElectronicInvoiceDocumentData,
-  y: number
-): number {
-  doc.setFillColor(238, 241, 239);
-  doc.setDrawColor(210, 216, 213);
-  doc.setLineWidth(0.25);
-  const lines = doc.splitTextToSize(invoice.dianResolutionSummary, CONTENT_WIDTH - 8);
-  const barH = Math.max(7.5, lines.length * 4 + 3.5);
-  doc.roundedRect(MARGIN_X, y, CONTENT_WIDTH, barH, 1.5, 1.5, 'FD');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7);
-  doc.setTextColor(45, 54, 50);
-  doc.text(lines, MARGIN_X + 4, y + 4.7);
-  return y + barH + 4;
-}
-
 function drawInvoiceItemsTable(params: {
   doc: jsPDF;
   invoice: ElectronicInvoiceDocumentData;
@@ -664,8 +646,6 @@ export async function buildReservationPdfDocument(
     startY: 47,
   });
 
-  y = drawDianResolutionBar(doc, invoice, y);
-
   if (reservation.eventChangedAt) {
     const changeParts: string[] = [
       `Cambio de evento registrado${
@@ -921,8 +901,6 @@ export async function buildOrderPdfDocument(
     ],
     startY: 47,
   });
-
-  y = drawDianResolutionBar(doc, invoice, y);
 
   y = drawInvoiceItemsTable({
     doc,

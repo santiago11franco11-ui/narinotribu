@@ -447,11 +447,6 @@ export function ComprobantePreviewModal({
                   </div>
                 )}
 
-              {/* Resolution / NIT strip */}
-              <div className="rounded-lg border border-[#D2D8D5] bg-[#EEF1EF] px-3 py-2 text-[11px] font-semibold text-[#2D3632]">
-                {docData.dianResolutionSummary}
-              </div>
-
               {/* Items table */}
               <div className="overflow-x-auto rounded-lg border border-[#D6DBD8]">
                 <table className="w-full text-left border-collapse">

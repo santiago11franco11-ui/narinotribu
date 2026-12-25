@@ -92,7 +92,8 @@ test('buildReservationPdfDocument generates a valid DIAN electronic invoice PDF 
   assert.ok(!rawText.includes('Persona natural'), 'Must not contain Persona natural');
   assert.ok(!rawText.includes('IVA 0%'), 'Must not contain IVA 0% column');
   assert.ok(!rawText.includes('No responsable de IVA'), 'Must not contain IVA note');
-  assert.ok(rawText.includes('1876400777888'), 'Expected resolution number inside PDF');
+  assert.ok(!rawText.includes('1876400777888'), 'Must not contain removed DIAN resolution number inside PDF');
+  assert.ok(!rawText.includes('Numeración electrónica Prefijo'), 'Must not contain electronic numbering prefix bar inside PDF');
   assert.ok(rawText.includes('PAGO VALIDADO'), 'Expected PAGO VALIDADO inside QR card of PDF');
   assert.ok(rawText.includes('0001'), 'Expected sequential invoice number 0001 inside PDF header');
   assert.ok(rawText.includes('FACTURA'), 'Expected NÚMERO DE FACTURA label inside PDF header');
