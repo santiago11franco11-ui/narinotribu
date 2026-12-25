@@ -1,7 +1,8 @@
 {
   "name": "narinotribu",
   "main": "worker/index.ts",
-  "compatibility_date": "2025-12-01",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
   "build": {
     "command": "npm run build"
   },
@@ -13,5 +14,19 @@
       "/api/*",
       "/uploads/*"
     ]
-  }
+  },
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "narinotribu-media"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "narinotribu-db",
+      "database_id": "59b01a08-d8a8-441e-af85-9943f831d86a"
+    }
+  ]
 }
+```[cite: 3, 5, 6]
