@@ -1005,7 +1005,9 @@ export function ExpeditionModal({
       }
 
       const savedAsset = checkRes.asset;
+      let resolvedPrimaryUrl = '';
       if (savedAsset) {
+        resolvedPrimaryUrl = savedAsset.url;
         setReceiptUrl(savedAsset.url);
         setReceiptKind('image');
         setReceiptName(savedAsset.name);
@@ -1015,17 +1017,22 @@ export function ExpeditionModal({
           mimeType: params.mimeType,
           dataBase64: params.dataBase64,
         });
+        resolvedPrimaryUrl = uploaded.asset.url;
         setReceiptUrl(uploaded.asset.url);
         setReceiptKind('image');
         setReceiptName(uploaded.asset.name);
       }
 
-      // Non-blocking cloud backup so the green verified badge renders instantaneously
-      void uploadReceiptToCloudMedia(params.dataBase64, params.filename, params.mimeType).then(
-        (cloudUrl) => {
-          if (cloudUrl) setReceiptCloudUrl(cloudUrl);
-        }
-      );
+      if (isCloudReceiptRef(resolvedPrimaryUrl)) {
+        setReceiptCloudUrl(resolvedPrimaryUrl);
+      } else {
+        // Non-blocking cloud backup so the green verified badge renders instantaneously
+        void uploadReceiptToCloudMedia(params.dataBase64, params.filename, params.mimeType).then(
+          (cloudUrl) => {
+            if (cloudUrl) setReceiptCloudUrl(cloudUrl);
+          }
+        );
+      }
 
       setReceiptValidation(checkRes.validation);
       setErrors((prev) => {
@@ -1188,7 +1195,7 @@ export function ExpeditionModal({
     });
 
     const receiptCheck = validateReservationPaymentReceipt({
-      url: receiptUrl,
+      url: receiptUrl || receiptCloudUrl,
       kind: receiptKind,
     });
 
@@ -1254,7 +1261,9 @@ export function ExpeditionModal({
         spots,
         travelers: normalizedTravelers,
         paymentReceiptUrl: receiptCheck.normalizedUrl,
-        paymentReceiptCloudUrl: receiptCloudUrl || undefined,
+        paymentReceiptCloudUrl:
+          receiptCloudUrl ||
+          (isCloudReceiptRef(receiptCheck.normalizedUrl) ? receiptCheck.normalizedUrl : undefined),
         paymentReceiptKind: 'image',
         paymentReceiptName: receiptName || 'Comprobante de pago',
         paymentChannel,

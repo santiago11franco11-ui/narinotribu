@@ -1767,6 +1767,25 @@ test('validateReservationPaymentReceipt requires a valid uploaded photo file bef
   });
   assert.equal(validPhoto.ok, true);
   assert.equal(validPhoto.normalizedUrl, '/uploads/receipt-9988.png');
+
+  const validCloudReceipt = validateReservationPaymentReceipt({
+    url: 'tribu-receipt://rcpt-2026-abc123',
+    kind: 'image',
+  });
+  assert.equal(validCloudReceipt.ok, true);
+  assert.equal(validCloudReceipt.normalizedUrl, 'tribu-receipt://rcpt-2026-abc123');
+
+  const validCloudMedia = validateReservationPaymentReceipt({
+    url: 'tribu-media://media-2026-xyz789',
+    kind: 'image',
+  });
+  assert.equal(validCloudMedia.ok, true);
+
+  const traversalCloudReceipt = validateReservationPaymentReceipt({
+    url: 'tribu-receipt://../hack',
+    kind: 'image',
+  });
+  assert.equal(traversalCloudReceipt.ok, false);
 });
 
 import { buildReservationQrValue, extractReservationCodeFromInput } from './tribuLogic';

@@ -2964,7 +2964,10 @@ export function validateReservationPaymentReceipt(input: {
       error: 'Debes subir la foto del comprobante de pago antes de confirmar la reserva.',
     };
   }
-  if (!/^\/uploads\/[a-zA-Z0-9._-]+$/.test(cleanUrl)) {
+  const isLocalUpload = /^\/uploads\/[a-zA-Z0-9._-]+$/.test(cleanUrl);
+  const isCloudReceipt = /^tribu-receipt:\/\/[a-zA-Z0-9_-]{1,128}$/.test(cleanUrl);
+  const isCloudMedia = /^tribu-media:\/\/[a-zA-Z0-9_-]{1,128}$/.test(cleanUrl);
+  if (!isLocalUpload && !isCloudReceipt && !isCloudMedia) {
     return {
       ok: false,
       error: 'URL de comprobante de pago no permitida. Sube la foto desde el formulario.',
@@ -3227,7 +3230,7 @@ export function isSafeMediaUrl(url: string | null | undefined): boolean {
   if (!url) return true;
   const trimmed = url.trim();
   if (!trimmed) return true;
-  if (/^tribu-media:\/\/[a-zA-Z0-9_-]{1,128}$/.test(trimmed)) {
+  if (/^tribu-(media|receipt):\/\/[a-zA-Z0-9_-]{1,128}$/.test(trimmed)) {
     return true;
   }
   if (trimmed.startsWith('/uploads/') || trimmed.startsWith('/src/assets/')) {
