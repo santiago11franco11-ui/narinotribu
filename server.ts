@@ -6,6 +6,19 @@ import crypto from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { GoogleGenAI } from '@google/genai';
 import {
+  closePostgresStore,
+  deleteMediaFromPostgres,
+  getPostgresStorageStats,
+  initPostgresStore,
+  isPostgresConfigured,
+  isPostgresReady,
+  loadMediaFromPostgres,
+  loadStateFromPostgres,
+  saveMediaToPostgres,
+  saveStateToPostgresNow,
+  scheduleSaveStateToPostgres,
+} from './server/postgresStore.ts';
+import {
   EXPECTED_PAYMENT_PHONE,
   evaluateReceiptPaymentRule,
   findDuplicateReceiptReference,
@@ -250,15 +263,44 @@ interface TribuDatabase {
   >;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const UPLOADS_DIR = path.resolve(process.cwd(), 'public', 'uploads');
+const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.resolve(process.cwd(), 'data');
+const PUBLIC_UPLOADS_DIR = path.resolve(process.cwd(), 'public', 'uploads');
+const UPLOADS_DIR = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
+  : process.env.DATA_DIR
+  ? path.join(DATA_DIR, 'uploads')
+  : PUBLIC_UPLOADS_DIR;
 const LEGACY_UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 const DB_PATH = path.join(DATA_DIR, 'tribu-db.json');
 const DB_BACKUP_PATH = path.join(DATA_DIR, 'tribu-db.backup.json');
+const SESSION_SECRET_PATH = path.join(DATA_DIR, '.session-secret');
 const SESSION_COOKIE = 'tribu_session';
 const INITIAL_ADMIN_EMAIL = PRIMARY_ADMIN_EMAIL;
-const SESSION_SECRET =
-  process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+function resolvePersistentSessionSecret(): string {
+  const fromEnv = (process.env.SESSION_SECRET || '').trim();
+  if (fromEnv && fromEnv !== 'MY_SESSION_SECRET') {
+    return fromEnv;
+  }
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (fs.existsSync(SESSION_SECRET_PATH)) {
+      const existing = fs.readFileSync(SESSION_SECRET_PATH, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(SESSION_SECRET_PATH, generated, { encoding: 'utf8', mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+
+const SESSION_SECRET = resolvePersistentSessionSecret();
 
 function getEffectiveEnvPasscode(): string | null {
   const raw = (process.env.ADMIN_PASSCODE || '').trim();
@@ -966,6 +1008,9 @@ function saveDatabase(
   } catch {
     // Keep primary save successful even if secondary backup write fails
   }
+  if (isPostgresReady()) {
+    scheduleSaveStateToPostgres(serialized);
+  }
 }
 
 function toPublicUser(user: StoredUser, adminAccount?: StoredAdminAccount | null): MemberUser {
@@ -1026,7 +1071,22 @@ async function startServer() {
   // Allow up to 22 MB JSON payload specifically for base64-encoded short videos (max 15 MB binary)
   app.use(express.json({ limit: '22mb' }));
 
-  const db = loadDatabase();
+  let db = loadDatabase();
+  const postgresReady = await initPostgresStore();
+  if (postgresReady) {
+    const pgState = await loadStateFromPostgres<Partial<TribuDatabase>>();
+    if (pgState && typeof pgState === 'object') {
+      db = migrateDatabase(pgState);
+      captureSectionHashes(db);
+      saveDatabase(db, { skipTimestampBump: true });
+      console.log(
+        `[Postgres] Hydrated state (${db.users.length} users, ${db.adminAccounts.length} staff accounts, ${db.expeditions.length} expeditions, ${db.reservations.length} reservations).`
+      );
+    } else {
+      await saveStateToPostgresNow(JSON.stringify(db, null, 2));
+      console.log('[Postgres] Initialized database from local snapshot.');
+    }
+  }
 
   // CSRF defense for state-changing API requests
   app.use('/api', (req, res, next) => {
@@ -1791,23 +1851,54 @@ async function startServer() {
     next();
   }
 
-  // Safely serve uploaded images & short videos from confined public/uploads (with legacy fallback)
-  app.get('/uploads/:filename', (req, res) => {
+  // Railway & uptime health check endpoint
+  app.get('/api/health', async (_req, res) => {
+    const pgStats = await getPostgresStorageStats();
+    res.json({
+      ok: true,
+      mode: 'node',
+      storage: pgStats.connected ? 'postgres' : process.env.DATA_DIR ? 'volume' : 'disk',
+      postgres: pgStats,
+      usersCount: db.users.length,
+      expeditionsCount: db.expeditions.length,
+      reservationsCount: db.reservations.length,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  // Safely serve uploaded images & short videos from confined UPLOADS_DIR (with legacy + PostgreSQL fallback)
+  app.get('/uploads/:filename', async (req, res) => {
     const filename = String(req.params.filename || '');
     if (!/^[a-zA-Z0-9._-]+$/.test(filename)) {
       return res.status(400).send('Invalid filename');
     }
-    const primaryResolved = path.resolve(UPLOADS_DIR, filename);
+    const candidateDirs = Array.from(new Set([UPLOADS_DIR, PUBLIC_UPLOADS_DIR, LEGACY_UPLOADS_DIR]));
     let fileToServe: string | null = null;
-    if (primaryResolved.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(primaryResolved)) {
-      fileToServe = primaryResolved;
-    } else {
-      const legacyResolved = path.resolve(LEGACY_UPLOADS_DIR, filename);
-      if (
-        legacyResolved.startsWith(LEGACY_UPLOADS_DIR + path.sep) &&
-        fs.existsSync(legacyResolved)
-      ) {
-        fileToServe = legacyResolved;
+    for (const dir of candidateDirs) {
+      const resolved = path.resolve(dir, filename);
+      if (resolved.startsWith(dir + path.sep) && fs.existsSync(resolved)) {
+        fileToServe = resolved;
+        break;
+      }
+    }
+    if (!fileToServe && isPostgresReady()) {
+      const fromPg = await loadMediaFromPostgres(filename);
+      if (fromPg) {
+        try {
+          if (!fs.existsSync(UPLOADS_DIR)) {
+            fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+          }
+          const cachePath = path.resolve(UPLOADS_DIR, filename);
+          if (cachePath.startsWith(UPLOADS_DIR + path.sep)) {
+            fs.writeFileSync(cachePath, fromPg.bytes);
+          }
+        } catch {
+          // Non-fatal disk cache failure; still send from memory
+        }
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'public, max-age=604800');
+        res.setHeader('Content-Type', fromPg.mimeType);
+        return res.send(fromPg.bytes);
       }
     }
     if (!fileToServe) {
@@ -4780,6 +4871,9 @@ async function startServer() {
     }
 
     fs.writeFileSync(targetPath, buffer);
+    if (isPostgresReady()) {
+      void saveMediaToPostgres(storedName, detected.mime, buffer);
+    }
 
     const safeLabel =
       String(filename)
@@ -8348,7 +8442,7 @@ async function startServer() {
 
     if (removed.url.startsWith('/uploads/')) {
       const basename = path.basename(removed.url);
-      for (const dir of [UPLOADS_DIR, LEGACY_UPLOADS_DIR]) {
+      for (const dir of Array.from(new Set([UPLOADS_DIR, PUBLIC_UPLOADS_DIR, LEGACY_UPLOADS_DIR]))) {
         const targetPath = path.resolve(dir, basename);
         if (targetPath.startsWith(dir + path.sep) && fs.existsSync(targetPath)) {
           try {
@@ -8358,11 +8452,70 @@ async function startServer() {
           }
         }
       }
+      if (isPostgresReady()) {
+        void deleteMediaFromPostgres(basename);
+      }
     }
 
     db.deletedRecordIds = addDeletedRecordId(db.deletedRecordIds, 'media', removed.id);
     saveDatabase(db);
     return res.json({ mediaLibrary: db.mediaLibrary, deletedRecordIds: db.deletedRecordIds });
+  });
+
+  // Admin: Migrate resolved tribu-media:// / tribu-receipt:// references into permanent /uploads/ + PostgreSQL storage
+  app.post('/api/admin/migrate-cloud-media', requireLeader, (req, res) => {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    const replacements: Record<string, string> = {};
+    let savedCount = 0;
+
+    for (const raw of items.slice(0, 60)) {
+      const refUrl = typeof raw?.refUrl === 'string' ? raw.refUrl.trim() : '';
+      const dataBase64 = typeof raw?.dataBase64 === 'string' ? raw.dataBase64.trim() : '';
+      const mimeType = typeof raw?.mimeType === 'string' ? raw.mimeType.trim() : 'image/jpeg';
+      const filename = typeof raw?.filename === 'string' ? raw.filename.trim() : 'migrated.jpg';
+      if ((!isCloudMediaRef(refUrl) && !isCloudReceiptRef(refUrl)) || !dataBase64) continue;
+      const saved = processAndSaveMediaUpload({ filename, mimeType, dataBase64 });
+      if (saved.ok) {
+        replacements[refUrl] = saved.asset.url;
+        db.mediaLibrary.unshift(saved.asset);
+        savedCount += 1;
+      }
+    }
+
+    const replaceRefs = (value: unknown): unknown => {
+      if (typeof value === 'string') return replacements[value] || value;
+      if (Array.isArray(value)) return value.map(replaceRefs);
+      if (value && typeof value === 'object') {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+          out[k] = replaceRefs(v);
+        }
+        return out;
+      }
+      return value;
+    };
+
+    if (savedCount > 0) {
+      db.siteConfig = replaceRefs(db.siteConfig) as SiteConfig;
+      db.expeditions = replaceRefs(db.expeditions) as Expedition[];
+      db.guides = replaceRefs(db.guides) as Guide[];
+      db.products = replaceRefs(db.products) as Product[];
+      db.posts = replaceRefs(db.posts) as CommunityPost[];
+      db.reservations = replaceRefs(db.reservations) as Reservation[];
+      db.orders = replaceRefs(db.orders) as Order[];
+      saveDatabase(db);
+    }
+
+    return res.json({
+      ok: true,
+      migratedCount: savedCount,
+      replacements,
+      siteConfig: db.siteConfig,
+      expeditions: db.expeditions,
+      guides: db.guides,
+      products: db.products,
+      posts: db.posts,
+    });
   });
 
   // Admin: Non-destructive hydration & union merge from Firestore cloud snapshot after container restart
@@ -8850,11 +9003,34 @@ async function startServer() {
   });
 
   httpServer.listen(port, '0.0.0.0', () => {
-    console.log(`Nariño Tribu server listening on http://localhost:${port}`);
+    const modeLabel = isPostgresReady()
+      ? 'PostgreSQL + disk'
+      : isPostgresConfigured()
+      ? 'disk (PostgreSQL unavailable)'
+      : process.env.DATA_DIR
+      ? `volume (${DATA_DIR})`
+      : 'local disk (./data)';
+    console.log(`Nariño Tribu server listening on http://localhost:${port} · storage: ${modeLabel}`);
     void processDueAbonoReminders();
     setInterval(() => {
       void processDueAbonoReminders();
     }, 60 * 60 * 1000).unref();
+  });
+
+  const handleShutdown = async (signal: string) => {
+    console.log(`[Server] Received ${signal}, flushing storage...`);
+    await closePostgresStore();
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+
+  process.once('SIGTERM', () => {
+    void handleShutdown('SIGTERM');
+  });
+  process.once('SIGINT', () => {
+    void handleShutdown('SIGINT');
   });
 }
 

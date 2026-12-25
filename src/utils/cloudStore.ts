@@ -95,7 +95,29 @@ const inFlightMedia = new Map<string, Promise<string | null>>();
 const receiptCache = new Map<string, string>();
 const inFlightReceipts = new Map<string, Promise<string | null>>();
 
+const FIRESTORE_SYNC_DISABLED_BY_ENV =
+  String(import.meta.env?.VITE_DISABLE_FIRESTORE_SYNC || '').toLowerCase() === 'true';
+let firestoreQuotaExhausted = false;
+
+function isQuotaError(error: unknown): boolean {
+  const msg = String(
+    error instanceof Error ? error.message : typeof error === 'object' && error ? JSON.stringify(error) : error
+  ).toLowerCase();
+  return (
+    msg.includes('resource-exhausted') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('quota exceeded') ||
+    msg.includes('free daily read units') ||
+    msg.includes('free daily write units')
+  );
+}
+
+export function isFirestoreSyncDisabled(): boolean {
+  return FIRESTORE_SYNC_DISABLED_BY_ENV || firestoreQuotaExhausted;
+}
+
 export function canWriteToCloud(): boolean {
+  if (isFirestoreSyncDisabled()) return false;
   const user = auth.currentUser;
   return Boolean(user && user.uid && user.emailVerified);
 }
@@ -299,6 +321,10 @@ export async function loadCloudSiteState(options?: {
     reviews: null,
     updatedAtBySection: {},
   };
+
+  if (isFirestoreSyncDisabled()) {
+    return empty;
+  }
 
   if (!options?.forceRefresh) {
     if (
@@ -854,6 +880,8 @@ export async function resolveCloudMediaUrl(url: string | null | undefined): Prom
   const cached = mediaCache.get(mediaId);
   if (cached) return cached;
 
+  if (isFirestoreSyncDisabled()) return null;
+
   if (typeof sessionStorage !== 'undefined') {
     try {
       const stored = sessionStorage.getItem(`${MEDIA_SESSION_CACHE_PREFIX}${mediaId}`);
@@ -887,6 +915,9 @@ export async function resolveCloudMediaUrl(url: string | null | undefined): Prom
       }
       return null;
     } catch (error) {
+      if (isQuotaError(error)) {
+        firestoreQuotaExhausted = true;
+      }
       try {
         handleFirestoreError(error, OperationType.GET, `site_media/${mediaId}`);
       } catch {
@@ -1283,7 +1314,7 @@ export async function loadOperationalCloudState(params: {
   };
   const fbUser = auth.currentUser;
   const targetUid = params.uid || fbUser?.uid || null;
-  if (!fbUser || !targetUid || !fbUser.emailVerified) return empty;
+  if (isFirestoreSyncDisabled() || !fbUser || !targetUid || !fbUser.emailVerified) return empty;
 
   try {
     const cleanUid = sanitizeDocId(targetUid, 'user');

@@ -1266,4 +1266,32 @@ export const tribuApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  health: () =>
+    request<{
+      ok: boolean;
+      mode: string;
+      storage: string;
+      usersCount: number;
+      expeditionsCount: number;
+      reservationsCount: number;
+      timestamp: string;
+    }>('/api/health'),
+
+  adminMigrateCloudMedia: (
+    items: Array<{ refUrl: string; dataBase64: string; mimeType: string; filename?: string }>
+  ) =>
+    request<{
+      ok: boolean;
+      migratedCount: number;
+      replacements: Record<string, string>;
+      siteConfig: SiteConfig;
+      expeditions: Expedition[];
+      guides: Guide[];
+      products: Product[];
+      posts: CommunityPost[];
+    }>('/api/admin/migrate-cloud-media', {
+      method: 'POST',
+      body: JSON.stringify({ items }),
+    }),
 };
