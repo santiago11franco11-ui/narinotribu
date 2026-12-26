@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Mountain } from 'lucide-react';
-import { useResolvedMediaUrl } from '../utils/cloudStore';
+import { useResolvedMediaState } from '../utils/cloudStore';
 import { isCloudMediaRef } from '../utils/cloudSyncHelpers';
 
 interface SafeImageProps {
@@ -11,14 +11,24 @@ interface SafeImageProps {
 }
 
 export function SafeImage({ src, alt, className = '', fallbackTitle }: SafeImageProps) {
-  const resolvedSrc = useResolvedMediaUrl(src);
+  const { src: resolvedSrc, pending } = useResolvedMediaState(src);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setFailed(false);
   }, [src, resolvedSrc]);
 
-  if (!src || failed) {
+  if (isCloudMediaRef(src) && pending) {
+    return (
+      <div
+        role="img"
+        aria-label={alt}
+        className={`animate-pulse bg-gradient-to-br from-[#181F1C] via-[#121715] to-[#0B0E0D] ${className}`}
+      />
+    );
+  }
+
+  if (!src || failed || (isCloudMediaRef(src) && !resolvedSrc)) {
     return (
       <div
         role="img"
@@ -30,16 +40,6 @@ export function SafeImage({ src, alt, className = '', fallbackTitle }: SafeImage
           {fallbackTitle || alt}
         </span>
       </div>
-    );
-  }
-
-  if (isCloudMediaRef(src) && !resolvedSrc) {
-    return (
-      <div
-        role="img"
-        aria-label={alt}
-        className={`animate-pulse bg-gradient-to-br from-[#181F1C] via-[#121715] to-[#0B0E0D] ${className}`}
-      />
     );
   }
 

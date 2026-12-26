@@ -932,34 +932,45 @@ export async function resolveCloudMediaUrl(url: string | null | undefined): Prom
   return fetchPromise;
 }
 
-export function useResolvedMediaUrl(url: string | null | undefined): string {
-  const [resolved, setResolved] = useState<string>(() => {
-    if (!url) return '';
-    if (!isCloudMediaRef(url)) return url;
+export function useResolvedMediaState(url: string | null | undefined): {
+  src: string;
+  pending: boolean;
+} {
+  const [state, setState] = useState<{ src: string; pending: boolean }>(() => {
+    if (!url) return { src: '', pending: false };
+    if (!isCloudMediaRef(url)) return { src: url, pending: false };
     const id = extractCloudMediaId(url);
-    return (id && mediaCache.get(id)) || '';
+    const cached = id ? mediaCache.get(id) : undefined;
+    if (cached) return { src: cached, pending: false };
+    if (isFirestoreSyncDisabled()) return { src: '', pending: false };
+    return { src: '', pending: true };
   });
 
   useEffect(() => {
     if (!url) {
-      setResolved('');
+      setState({ src: '', pending: false });
       return;
     }
     if (!isCloudMediaRef(url)) {
-      setResolved(url);
+      setState({ src: url, pending: false });
       return;
     }
 
     const id = extractCloudMediaId(url);
     if (id && mediaCache.has(id)) {
-      setResolved(mediaCache.get(id) || '');
+      setState({ src: mediaCache.get(id) || '', pending: false });
+      return;
+    }
+    if (isFirestoreSyncDisabled()) {
+      setState({ src: '', pending: false });
       return;
     }
 
     let cancelled = false;
+    setState({ src: '', pending: true });
     void resolveCloudMediaUrl(url).then((dataUrl) => {
       if (!cancelled) {
-        setResolved(dataUrl || '');
+        setState({ src: dataUrl || '', pending: false });
       }
     });
     return () => {
@@ -967,7 +978,11 @@ export function useResolvedMediaUrl(url: string | null | undefined): string {
     };
   }, [url]);
 
-  return resolved;
+  return state;
+}
+
+export function useResolvedMediaUrl(url: string | null | undefined): string {
+  return useResolvedMediaState(url).src;
 }
 
 function normalizeImageInputDataUrl(rawDataOrBase64: string, mimeType: string): string {

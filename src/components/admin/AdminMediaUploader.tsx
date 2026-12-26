@@ -8,6 +8,7 @@ import {
 } from '../ImageCropModal';
 import { tribuApi } from '../../utils/api';
 import { canWriteToCloud, uploadImageToCloudMedia } from '../../utils/cloudStore';
+import { isCloudMediaRef } from '../../utils/cloudSyncHelpers';
 import { validateMediaFileMeta } from '../../utils/tribuLogic';
 import type { MediaAsset } from '../../types/tribu';
 
@@ -88,7 +89,7 @@ export function AdminMediaUploader({
       const { asset, mediaLibrary } = await uploader(payload);
       let finalAsset = asset;
       let finalLibrary = mediaLibrary;
-      if (asset.kind === 'image' && canWriteToCloud()) {
+      if (asset.kind === 'image' && isCloudMediaRef(asset.url) && canWriteToCloud()) {
         try {
           const cloudRef = await uploadImageToCloudMedia(
             payload.dataBase64,
@@ -98,7 +99,7 @@ export function AdminMediaUploader({
           finalAsset = { ...asset, url: cloudRef };
           finalLibrary = mediaLibrary.map((m) => (m.id === asset.id ? finalAsset : m));
         } catch {
-          // Keep Express-hosted image asset if cloud upload fails transiently
+          // Keep returned asset if cloud upload fails transiently
         }
       }
       onUploaded(finalAsset, finalLibrary);

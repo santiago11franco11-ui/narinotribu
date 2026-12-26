@@ -98,6 +98,7 @@ export interface ReceiptValidationSummary {
   channelWarning?: string;
   transactionDate?: string;
   duplicateOf?: DuplicateReceiptMatch;
+  receiptHash?: string;
   reasons: string[];
   validatedAt: string;
 }
@@ -185,6 +186,7 @@ export interface Reservation {
   paymentReceiptUploadedAt?: string;
   paymentChannel?: PaymentChannel;
   receiptReference?: string;
+  receiptHash?: string;
   receiptValidation?: ReceiptValidationSummary;
   cancellationReason?: string;
   cancelledAt?: string;
@@ -247,6 +249,7 @@ export interface ReservationPaymentEntry {
   receiptCloudUrl?: string;
   receiptKind?: 'image' | 'video';
   receiptName?: string;
+  receiptHash?: string;
   receiptValidation?: ReceiptValidationSummary;
   extraDonationCOP?: number;
   verifiedAt?: string;
@@ -341,6 +344,7 @@ export interface Order {
   paymentReceiptKind?: 'image' | 'video';
   paymentReceiptName?: string;
   paymentReceiptUploadedAt?: string;
+  receiptHash?: string;
   receiptValidation?: ReceiptValidationSummary;
   purchaseNumber?: number;
   invoiceSequence?: number;

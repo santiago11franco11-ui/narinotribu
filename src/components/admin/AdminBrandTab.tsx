@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   CheckSquare,
+  CloudUpload,
   Eye,
   FileText,
   Film,
@@ -26,7 +27,10 @@ import {
   canWriteToCloud,
   deleteCloudMediaByUrl,
   recordAdminTombstoneInCloud,
+  resolveCloudMediaUrl,
+  resolveCloudReceiptUrl,
 } from '../../utils/cloudStore';
+import { isCloudMediaRef, isCloudReceiptRef } from '../../utils/cloudSyncHelpers';
 import {
   DEFAULT_ELECTRONIC_BILLING_CONFIG,
   resolveElectronicBillingConfig,
@@ -100,6 +104,7 @@ export function AdminBrandTab({
   } | null>(null);
   const [brokenAudioIds, setBrokenAudioIds] = useState<Record<string, boolean>>({});
   const [deletingMediaId, setDeletingMediaId] = useState<string | null>(null);
+  const [migratingToR2, setMigratingToR2] = useState(false);
   const [rntPreviewOpen, setRntPreviewOpen] = useState(false);
 
   // Quick form for adding a new past excursion
@@ -1674,14 +1679,104 @@ export function AdminBrandTab({
             </p>
           </div>
           {!readOnly && (
-            <AdminMediaUploader
-              accept="both"
-              label="Subir imagen o video corto"
-              onUploaded={(_asset, lib) => {
-                onMediaUpdated(lib);
-                setSavedMsg('Archivo subido a la biblioteca multimedia.');
-              }}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={migratingToR2}
+                data-testid="migrate-cloud-media-r2-btn"
+                onClick={async () => {
+                  setMigratingToR2(true);
+                  setSectionFeedback(null);
+                  try {
+                    const boot = await tribuApi.bootstrap();
+                    const refs = new Set<string>();
+                    const collect = (val: unknown) => {
+                      if (typeof val === 'string') {
+                        if (isCloudMediaRef(val) || isCloudReceiptRef(val)) refs.add(val);
+                      } else if (Array.isArray(val)) {
+                        val.forEach(collect);
+                      } else if (val && typeof val === 'object') {
+                        Object.values(val as Record<string, unknown>).forEach(collect);
+                      }
+                    };
+                    collect(boot.siteConfig);
+                    collect(boot.expeditions);
+                    collect(boot.guides);
+                    collect(boot.products);
+                    collect(boot.posts);
+                    if (refs.size === 0) {
+                      setSectionFeedback({
+                        section: 'media',
+                        kind: 'ok',
+                        text: 'Todas las imágenes ya están alojadas directamente en Cloudflare R2.',
+                      });
+                      return;
+                    }
+                    const items: Array<{
+                      refUrl: string;
+                      dataBase64: string;
+                      mimeType: string;
+                      filename?: string;
+                    }> = [];
+                    for (const refUrl of Array.from(refs).slice(0, 60)) {
+                      const resolved = isCloudReceiptRef(refUrl)
+                        ? await resolveCloudReceiptUrl(refUrl)
+                        : await resolveCloudMediaUrl(refUrl);
+                      if (!resolved || !resolved.startsWith('data:')) continue;
+                      const match = resolved.match(/^data:([^;]+);base64,(.+)$/);
+                      if (!match) continue;
+                      items.push({
+                        refUrl,
+                        mimeType: match[1],
+                        dataBase64: match[2],
+                        filename: `${refUrl.replace(/[^a-zA-Z0-9_-]/g, '_')}.${
+                          match[1].includes('png') ? 'png' : match[1].includes('webp') ? 'webp' : 'jpg'
+                        }`,
+                      });
+                    }
+                    if (items.length === 0) {
+                      setSectionFeedback({
+                        section: 'media',
+                        kind: 'err',
+                        text: `Se encontraron ${refs.size} imágenes antiguas sin copia accesible en Firestore. Vuelve a subirlas para guardarlas directamente en Cloudflare R2.`,
+                      });
+                      return;
+                    }
+                    const res = await tribuApi.adminMigrateCloudMedia(items);
+                    onSiteConfigUpdated(res.siteConfig);
+                    setDraft(structuredClone(res.siteConfig));
+                    setSectionFeedback({
+                      section: 'media',
+                      kind: 'ok',
+                      text: `¡Listo! ${res.migratedCount} imagen(es) migradas permanentemente a Cloudflare R2. Recarga la página para ver todo cargado desde R2.`,
+                    });
+                  } catch (err) {
+                    setSectionFeedback({
+                      section: 'media',
+                      kind: 'err',
+                      text:
+                        err instanceof Error
+                          ? err.message
+                          : 'No se pudieron migrar las imágenes a Cloudflare R2.',
+                    });
+                  } finally {
+                    setMigratingToR2(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D99B26]/40 bg-[#D99B26]/10 px-3 py-2 text-xs font-semibold text-[#EAB344] hover:bg-[#D99B26]/20 disabled:opacity-50 transition-colors"
+              >
+                <CloudUpload className="w-3.5 h-3.5" aria-hidden="true" />
+                {migratingToR2 ? 'Migrando a R2...' : 'Migrar imágenes a R2'}
+              </button>
+              <AdminMediaUploader
+                accept="both"
+                label="Subir imagen o video corto"
+                onUploaded={(_asset, lib) => {
+                  onMediaUpdated(lib);
+                  setSavedMsg('Archivo subido a la biblioteca multimedia.');
+                }}
+              />
+            </div>
           )}
         </div>
 

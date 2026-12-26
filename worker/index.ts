@@ -28,12 +28,26 @@ import {
   normalizeDeletedRecordIds,
   type DeletedRecordIds,
 } from '../src/utils/cloudSyncHelpers.ts';
-import { computeReservationPaymentSummary } from '../src/utils/paymentLedger.ts';
+import { getNextSequentialNumber } from '../src/utils/invoiceSequence.ts';
+import {
+  buildInvoiceNumber,
+  collectReservationNotificationRecipients,
+  computeReservationPaymentSummary,
+} from '../src/utils/paymentLedger.ts';
 import { evaluateReservationQrCheckIn } from '../src/utils/qrCheckInLogic.ts';
 import {
+  evaluateReceiptPaymentRule,
   EXPECTED_PAYMENT_PHONE,
+  findDuplicateReceiptReference,
+  formatDuplicateReceiptMessage,
   normalizePaymentChannel,
 } from '../src/utils/receiptValidation.ts';
+import {
+  buildAbono8DayReminderEmail,
+  buildPaymentNotFoundEmail,
+  buildPaymentVerifiedEmail,
+  buildReservationReceivedEmail,
+} from '../src/utils/reservationEmails.ts';
 import {
   appendConsentVersionHistory,
   calculateCartTotals,
@@ -63,6 +77,7 @@ import type {
   AdminAccount,
   AdminRole,
   AnalyticsDailyBucket,
+  BillingCounters,
   BlockedDocumentEntry,
   BloodType,
   CommunityPost,
@@ -75,6 +90,7 @@ import type {
   MediaAsset,
   MemberUser,
   Order,
+  PaymentChannel,
   PaymentEntryKind,
   PostComment,
   Product,
@@ -141,6 +157,7 @@ interface TribuDatabase {
   analyticsBuckets: AnalyticsDailyBucket[];
   eventWhatsappDispatches?: Record<string, EventWhatsappDispatch>;
   deletedRecordIds?: DeletedRecordIds;
+  billingCounters?: BillingCounters;
   contentUpdatedAt?: Partial<
     Record<'siteConfig' | 'expeditions' | 'guides' | 'products' | 'posts' | 'reviews', number>
   >;
@@ -238,6 +255,7 @@ function normalizeDb(raw: Partial<TribuDatabase> | null | undefined): TribuDatab
     analyticsBuckets: Array.isArray(raw.analyticsBuckets) ? raw.analyticsBuckets : [],
     eventWhatsappDispatches: normalizeEventWhatsappDispatches(raw.eventWhatsappDispatches),
     deletedRecordIds,
+    billingCounters: raw.billingCounters || { purchaseCount: 0, invoiceCount: 0 },
     contentUpdatedAt: raw.contentUpdatedAt || {},
   };
 }
@@ -673,6 +691,303 @@ async function serveUpload(filename: string, env: WorkerEnv): Promise<Response> 
   return new Response('Not found', { status: 404 });
 }
 
+const RECEIPT_CACHE_MAX_ENTRIES = 300;
+const validatedReceiptByUrl = new Map<
+  string,
+  { receiptHash: string; referenceNumber: string; validation: ReceiptValidationSummary }
+>();
+
+function cacheValidatedReceiptByUrl(
+  url: string,
+  entry: { receiptHash: string; referenceNumber: string; validation: ReceiptValidationSummary }
+): void {
+  if (!url) return;
+  if (validatedReceiptByUrl.size >= RECEIPT_CACHE_MAX_ENTRIES) {
+    const oldest = validatedReceiptByUrl.keys().next().value;
+    if (oldest) validatedReceiptByUrl.delete(oldest);
+  }
+  validatedReceiptByUrl.set(url, entry);
+}
+
+async function sha256HexBytes(bytes: Uint8Array): Promise<string> {
+  const buf = bytes.slice().buffer as ArrayBuffer;
+  const digest = await crypto.subtle.digest('SHA-256', buf);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function findDuplicateReceiptHash(params: {
+  receiptHash?: string;
+  reservations: Reservation[];
+  orders: Order[];
+  excludeReservationId?: string;
+  excludeOrderId?: string;
+}): import('../src/types/tribu.ts').DuplicateReceiptMatch | null {
+  const target = String(params.receiptHash || '').trim().toLowerCase();
+  if (!target) return null;
+  for (const r of params.reservations) {
+    if (params.excludeReservationId && r.id === params.excludeReservationId) continue;
+    if (r.status === 'Cancelada') continue;
+    if (
+      r.receiptHash?.toLowerCase() === target ||
+      r.receiptValidation?.receiptHash?.toLowerCase() === target ||
+      (r.paymentEntries || []).some(
+        (e) =>
+          e.verificationStatus !== 'Rechazado' &&
+          (e.receiptHash?.toLowerCase() === target ||
+            e.receiptValidation?.receiptHash?.toLowerCase() === target)
+      )
+    ) {
+      return {
+        source: r.bookingCategory === 'private-guide' ? 'guia' : 'reserva',
+        code: r.code,
+        invoiceNumber: r.invoiceNumber || undefined,
+        referenceNumber: r.receiptReference || r.receiptValidation?.referenceNumber || target.slice(0, 12),
+        ownerName: r.fullName || undefined,
+      };
+    }
+  }
+  for (const o of params.orders) {
+    if (params.excludeOrderId && o.id === params.excludeOrderId) continue;
+    if (o.status === 'Cancelado') continue;
+    if (
+      o.receiptHash?.toLowerCase() === target ||
+      o.receiptValidation?.receiptHash?.toLowerCase() === target
+    ) {
+      return {
+        source: 'tienda',
+        code: o.orderNumber,
+        invoiceNumber: o.invoiceNumber || undefined,
+        referenceNumber: o.receiptReference || o.receiptValidation?.referenceNumber || target.slice(0, 12),
+        ownerName: o.customerName || undefined,
+      };
+    }
+  }
+  return null;
+}
+
+async function inspectReceiptImageWithGeminiRest(params: {
+  env: WorkerEnv;
+  cleanBase64: string;
+  mimeType: string;
+  totalCOP: number;
+  selectedChannel: PaymentChannel;
+}): Promise<
+  | { ok: true; validation: ReceiptValidationSummary }
+  | { ok: false; status: number; message: string }
+> {
+  const apiKey = String(params.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) {
+    return {
+      ok: false,
+      status: 503,
+      message:
+        'Falta configurar el secreto GEMINI_API_KEY en Cloudflare Worker para verificar que la imagen sea un comprobante real y extraer su código.',
+    };
+  }
+
+  const prompt =
+    'Comprobante exitoso de transferencia en Colombia (Nequi, DaviPlata, Bancolombia, Nu/Bre-B, BBVA/Llave u otro banco)? ' +
+    'Si NO es comprobante real o dice fallida/pendiente/rechazada, ok=false con motivo breve en err. ' +
+    'Extrae: val (entero COP sin centavos, ej 140000), tel (celular o llave destino solo dígitos, ej 3162270717), ' +
+    'nom (quien recibe), plat (Llave, Nequi, Daviplata o banco), ' +
+    'ref (PRIORIZA número de aprobación, comprobante No., referencia, referencia interna, número de comprobante, No. de autorización, ID de transacción o CUS; tal como aparece sin palabras extra). ' +
+    'Responde SOLO un objeto JSON con claves: ok (boolean), val (integer), tel (string), nom (string), plat (string), ref (string), err (string).';
+
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  let parsed: Partial<{
+    ok: boolean;
+    val: number;
+    tel: string;
+    nom: string;
+    plat: string;
+    ref: string;
+    err: string;
+  }> | null = null;
+  let lastErrorMsg = '';
+
+  for (const model of models) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { inline_data: { mime_type: params.mimeType, data: params.cleanBase64 } },
+                { text: prompt },
+              ],
+            },
+          ],
+          generationConfig: {
+            response_mime_type: 'application/json',
+            temperature: 0,
+          },
+        }),
+        signal: AbortSignal.timeout(18_000),
+      });
+      if (!res.ok) {
+        lastErrorMsg = `Gemini HTTP ${res.status}`;
+        continue;
+      }
+      const data = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const rawText = String(
+        data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || ''
+      ).trim();
+      if (!rawText) {
+        lastErrorMsg = 'Respuesta vacía de verificación';
+        continue;
+      }
+      const cleaned = rawText
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      parsed = JSON.parse(cleaned);
+      break;
+    } catch (err) {
+      lastErrorMsg = err instanceof Error ? err.message : 'Error consultando verificación';
+    }
+  }
+
+  if (!parsed) {
+    return {
+      ok: false,
+      status: 503,
+      message: `No se pudo leer el comprobante automáticamente en este momento (${lastErrorMsg || 'servicio ocupado'}). Intenta de nuevo en unos segundos.`,
+    };
+  }
+
+  const numericVal = Math.max(0, Math.round(Number(parsed.val) || 0));
+  const validation = evaluateReceiptPaymentRule({
+    isPaymentReceipt: Boolean(parsed.ok),
+    amountRaw: numericVal > 0 ? String(numericVal) : '',
+    destinationPhone: String(parsed.tel || '').trim(),
+    recipientName: String(parsed.nom || '').trim(),
+    referenceNumber: String(parsed.ref || '').trim(),
+    detectedPlatform: String(parsed.plat || '').trim(),
+    transactionDate: '',
+    totalCOP: params.totalCOP,
+    selectedChannel: params.selectedChannel,
+    rejectionReason: String(parsed.err || '').trim(),
+    expectedPhone: EXPECTED_PAYMENT_PHONE,
+  });
+
+  return { ok: true, validation };
+}
+
+function assignSequentialInvoiceToReservation(db: TribuDatabase, r: Reservation, nowIso: string): string {
+  const invoiceNum = r.invoiceNumber || buildInvoiceNumber(r.code);
+  if (!r.invoiceSequence) {
+    const nextInvSeq = getNextSequentialNumber(db.billingCounters?.invoiceCount, [
+      ...db.reservations.map((item) => item.invoiceSequence),
+      ...db.orders.map((item) => item.invoiceSequence),
+    ]);
+    r.invoiceSequence = nextInvSeq;
+    db.billingCounters = {
+      purchaseCount: db.billingCounters?.purchaseCount || 0,
+      invoiceCount: nextInvSeq,
+    };
+  }
+  r.invoiceNumber = invoiceNum;
+  r.invoiceIssuedAt = r.invoiceIssuedAt || nowIso;
+  return invoiceNum;
+}
+
+async function sendReservationEmailNotification(params: {
+  env: WorkerEnv;
+  db: TribuDatabase;
+  reservation: Reservation;
+  type:
+    | 'reservation_received'
+    | 'payment_verified'
+    | 'payment_not_found_cancelled'
+    | 'abono_8day_reminder';
+  latestEntry?: ReservationPaymentEntry | null;
+  reason?: string;
+}): Promise<ReservationEmailRecord> {
+  const { env, db, reservation, type, latestEntry, reason } = params;
+  const { allEmails: recipients } = collectReservationNotificationRecipients(reservation);
+  const primaryEmail = String(reservation.email || '').trim().toLowerCase();
+  const resolvedExpedition =
+    db.expeditions.find((e) => e.id === reservation.expeditionId) || null;
+
+  const built =
+    type === 'reservation_received'
+      ? buildReservationReceivedEmail({
+          reservation,
+          expedition: resolvedExpedition,
+          brandName: db.siteConfig.brandName,
+          hasAttachedReceipt: Boolean(reservation.paymentReceiptUrl),
+        })
+      : type === 'payment_verified'
+      ? buildPaymentVerifiedEmail({
+          reservation,
+          expedition: resolvedExpedition,
+          latestEntry,
+          brandName: db.siteConfig.brandName,
+          siteConfig: db.siteConfig,
+        })
+      : type === 'payment_not_found_cancelled'
+      ? buildPaymentNotFoundEmail({
+          reservation,
+          reason,
+          latestEntry,
+          brandName: db.siteConfig.brandName,
+        })
+      : buildAbono8DayReminderEmail({
+          reservation,
+          brandName: db.siteConfig.brandName,
+        });
+
+  let deliveryMode: 'email' | 'preview' = 'preview';
+  const resendKey = String(env.RESEND_API_KEY || '').trim();
+  if (resendKey && resendKey !== 'MY_RESEND_API_KEY' && recipients.length > 0) {
+    try {
+      const fromAddress = String(env.MAIL_FROM || 'Nariño Tribu <onboarding@resend.dev>').trim();
+      const emailRes = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromAddress,
+          to: recipients,
+          subject: built.subject,
+          html: built.html,
+          text: built.text,
+        }),
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (emailRes.ok) deliveryMode = 'email';
+    } catch {
+      deliveryMode = 'preview';
+    }
+  }
+
+  const record: ReservationEmailRecord = {
+    id: makeShortId('eml'),
+    type,
+    toEmail: primaryEmail || recipients[0] || '',
+    toEmails: recipients,
+    subject: built.subject,
+    previewText: built.previewText,
+    deliveryMode,
+    sentAt: new Date().toISOString(),
+  };
+  reservation.emailNotifications = [record, ...(reservation.emailNotifications || [])].slice(0, 30);
+  if (type === 'abono_8day_reminder') {
+    reservation.abonoReminderSentAt = record.sentAt;
+    reservation.abonoReminderDeliveryMode = deliveryMode;
+  }
+  return record;
+}
+
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
@@ -1017,29 +1332,104 @@ export default {
         if (!session.user && path === '/api/reservations/validate-receipt') {
           return fail('Inicia sesión antes de subir tu comprobante.', 401);
         }
-        const totalCOP = Math.max(0, Number(body.totalCOP) || 0);
+        const channel = normalizePaymentChannel(body.selectedChannel);
+        if (!channel) {
+          return fail('Selecciona primero si realizaste el pago por Nequi, Llave o Daviplata.', 400);
+        }
+        const aiMime = String(body.verifyMimeType || body.mimeType || '').trim().toLowerCase();
+        const aiData = String(body.verifyDataBase64 || body.dataBase64 || '').trim();
+        const cleanBase64 = aiData.includes(',') ? aiData.split(',')[1].trim() : aiData;
+        if (!cleanBase64) {
+          return fail('No se recibió la imagen del comprobante para validar.', 400);
+        }
+        const allowedMimes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+        if (!allowedMimes.has(aiMime)) {
+          return fail('Solo se pueden validar imágenes de comprobante en formato JPG, PNG o WebP.', 400);
+        }
+        const inspectBytes = decodeBase64Data(cleanBase64);
+        if (!inspectBytes || inspectBytes.length === 0 || inspectBytes.length > MAX_IMAGE_SIZE_BYTES) {
+          return fail('La imagen del comprobante está vacía o supera el límite permitido (5 MB).', 400);
+        }
+        const totalCOP = Math.max(0, Math.round(Number(body.totalCOP) || 0));
+        const storeRaw = String(body.dataBase64 || '').trim();
+        const storeCleanB64 = storeRaw.includes(',') ? storeRaw.split(',')[1].trim() : storeRaw;
+        const storeBytes = storeCleanB64 ? decodeBase64Data(storeCleanB64) : null;
+        const receiptHash = await sha256HexBytes(storeBytes || inspectBytes);
+
+        // First block exact same image reused across reservations, orders, or payment entries
+        const hashDup = findDuplicateReceiptHash({
+          receiptHash,
+          reservations: db.reservations,
+          orders: db.orders,
+        });
+        if (hashDup) {
+          const dupMsg = formatDuplicateReceiptMessage(hashDup);
+          const dupValidation: ReceiptValidationSummary = {
+            ok: false,
+            isPaymentReceipt: false,
+            classification: 'invalid',
+            amountCOP: 0,
+            expectedTotalCOP: totalCOP,
+            maxAbonoCOP: totalCOP,
+            abonoAllowed: totalCOP >= 100000,
+            remainingBalanceCOP: totalCOP,
+            destinationMatches: false,
+            destinationPhone: EXPECTED_PAYMENT_PHONE,
+            selectedChannel: channel,
+            receiptHash,
+            duplicateOf: hashDup,
+            reasons: [dupMsg],
+            validatedAt: new Date().toISOString(),
+          };
+          return json({ ok: false, validation: dupValidation });
+        }
+
+        const aiCheck = await inspectReceiptImageWithGeminiRest({
+          env,
+          cleanBase64,
+          mimeType: aiMime,
+          totalCOP,
+          selectedChannel: channel,
+        });
+        if (!aiCheck.ok) {
+          return fail(aiCheck.message, aiCheck.status);
+        }
+
+        const validation: ReceiptValidationSummary = {
+          ...aiCheck.validation,
+          receiptHash,
+        };
+
+        // Block duplicate transaction/approval reference codes across reservations, guides, donations & store orders
+        if (validation.ok && validation.referenceNumber) {
+          const refDup = findDuplicateReceiptReference({
+            referenceNumber: validation.referenceNumber,
+            reservations: db.reservations,
+            orders: db.orders,
+            inquiries: db.inquiries,
+          });
+          if (refDup) {
+            const dupMsg = formatDuplicateReceiptMessage(refDup);
+            validation.ok = false;
+            validation.classification = 'invalid';
+            validation.duplicateOf = refDup;
+            validation.referenceNumber = '';
+            validation.reasons = [dupMsg];
+          }
+        }
+
         let asset: MediaAsset | undefined;
-        if (body.saveOnValid && body.dataBase64) {
+        if (body.saveOnValid && validation.ok && body.dataBase64) {
           const uploaded = await storeUploadedMedia(env, body, { imagesOnly: true });
           if (!uploaded.ok) return fail(uploaded.message, uploaded.status);
           asset = uploaded.asset;
+          cacheValidatedReceiptByUrl(asset.url, {
+            receiptHash,
+            referenceNumber: validation.referenceNumber || '',
+            validation,
+          });
         }
-        const validation: ReceiptValidationSummary = {
-          ok: true,
-          isPaymentReceipt: true,
-          classification: 'pago_completo',
-          amountCOP: totalCOP,
-          expectedTotalCOP: totalCOP,
-          maxAbonoCOP: totalCOP,
-          abonoAllowed: totalCOP >= 120000,
-          remainingBalanceCOP: 0,
-          destinationMatches: true,
-          destinationPhone: EXPECTED_PAYMENT_PHONE,
-          selectedChannel: normalizePaymentChannel(body.selectedChannel) || undefined,
-          reasons: [],
-          validatedAt: new Date().toISOString(),
-        };
-        return json({ ok: true, validation, ...(asset ? { asset } : {}) });
+        return json({ ok: validation.ok, validation, ...(asset ? { asset } : {}) });
       }
 
       // Traveler lookup
@@ -1122,11 +1512,42 @@ export default {
         });
         const receiptUrl = String(body.paymentReceiptUrl || body.paymentReceiptCloudUrl || '').trim();
         const check = validateReservationPaymentReceipt({ url: receiptUrl, kind: 'image' });
-        if (!check.ok) return fail(check.error || 'Comprobante inválido.', 400);
+        if (!check.ok || !check.normalizedUrl) return fail(check.error || 'Comprobante inválido.', 400);
+        const cachedMeta = validatedReceiptByUrl.get(check.normalizedUrl);
+        const receiptReference =
+          String(body.receiptReference || cachedMeta?.referenceNumber || '').trim() || undefined;
+        const receiptHash =
+          String(body.receiptHash || cachedMeta?.receiptHash || '').trim() || undefined;
+        if (receiptHash) {
+          const dupHash = findDuplicateReceiptHash({
+            receiptHash,
+            reservations: db.reservations,
+            orders: db.orders,
+          });
+          if (dupHash) return fail(formatDuplicateReceiptMessage(dupHash), 409);
+        }
+        if (receiptReference) {
+          const dupRef = findDuplicateReceiptReference({
+            referenceNumber: receiptReference,
+            reservations: db.reservations,
+            orders: db.orders,
+            inquiries: db.inquiries,
+          });
+          if (dupRef) return fail(formatDuplicateReceiptMessage(dupRef), 409);
+        }
+        const nextPurchaseNumber = getNextSequentialNumber(db.billingCounters?.purchaseCount, [
+          ...db.reservations.map((r) => r.purchaseNumber),
+          ...db.orders.map((o) => o.purchaseNumber),
+        ]);
+        db.billingCounters = {
+          purchaseCount: nextPurchaseNumber,
+          invoiceCount: db.billingCounters?.invoiceCount || 0,
+        };
         const nowIso = new Date().toISOString();
         const reservation: Reservation = {
           id: makeShortId('res'),
           code: makePassCode('NT'),
+          purchaseNumber: nextPurchaseNumber,
           expeditionId: exp.id,
           expeditionTitle: exp.title,
           departureId: dep?.id,
@@ -1156,11 +1577,20 @@ export default {
           paymentReceiptName: String(body.paymentReceiptName || 'Comprobante de pago').slice(0, 80),
           paymentReceiptUploadedAt: nowIso,
           paymentChannel: normalizePaymentChannel(body.paymentChannel) || undefined,
+          receiptReference,
+          receiptHash,
+          receiptValidation: cachedMeta?.validation,
           bookingCategory: 'expedition',
         };
         db.reservations.unshift(reservation);
+        const emailNotification = await sendReservationEmailNotification({
+          env,
+          db,
+          reservation,
+          type: 'reservation_received',
+        });
         await saveState(env, db);
-        return json({ reservation, expedition: exp }, 201);
+        return json({ reservation, expedition: exp, emailNotification }, 201);
       }
 
       if (path === '/api/reservations/lookup' && method === 'GET') {
@@ -1178,11 +1608,38 @@ export default {
         if (!target) return fail('Reserva no encontrada.', 404);
         const nextUrl = String(body.paymentReceiptUrl || body.paymentReceiptCloudUrl || '').trim();
         const check = validateReservationPaymentReceipt({ url: nextUrl, kind: 'image' });
-        if (!check.ok) return fail(check.error || 'URL no permitida.', 400);
+        if (!check.ok || !check.normalizedUrl) return fail(check.error || 'URL no permitida.', 400);
+        const cachedMeta = validatedReceiptByUrl.get(check.normalizedUrl);
+        const receiptReference =
+          String(body.receiptReference || cachedMeta?.referenceNumber || '').trim() || undefined;
+        const receiptHash =
+          String(body.receiptHash || cachedMeta?.receiptHash || '').trim() || undefined;
+        if (receiptHash) {
+          const dupHash = findDuplicateReceiptHash({
+            receiptHash,
+            reservations: db.reservations,
+            orders: db.orders,
+            excludeReservationId: target.id,
+          });
+          if (dupHash) return fail(formatDuplicateReceiptMessage(dupHash), 409);
+        }
+        if (receiptReference) {
+          const dupRef = findDuplicateReceiptReference({
+            referenceNumber: receiptReference,
+            reservations: db.reservations,
+            orders: db.orders,
+            inquiries: db.inquiries,
+            excludeReservationId: target.id,
+          });
+          if (dupRef) return fail(formatDuplicateReceiptMessage(dupRef), 409);
+        }
         target.paymentReceiptUrl = check.normalizedUrl;
         target.paymentReceiptCloudUrl = check.normalizedUrl;
         target.paymentReceiptKind = 'image';
         target.paymentReceiptUploadedAt = new Date().toISOString();
+        if (receiptReference) target.receiptReference = receiptReference;
+        if (receiptHash) target.receiptHash = receiptHash;
+        if (cachedMeta?.validation) target.receiptValidation = cachedMeta.validation;
         await saveState(env, db);
         return json({ reservation: target });
       }
@@ -1205,14 +1662,41 @@ export default {
             : typeof body.receiptCloudUrl === 'string' && body.receiptCloudUrl.trim()
             ? body.receiptCloudUrl.trim()
             : receiptUrlRaw;
+        const cachedMeta = receiptUrlRaw ? validatedReceiptByUrl.get(receiptUrlRaw) : undefined;
+        const receiptReference =
+          String(body.reference || body.receiptReference || cachedMeta?.referenceNumber || '').trim() ||
+          undefined;
+        const receiptHash =
+          String(body.receiptHash || cachedMeta?.receiptHash || '').trim() || undefined;
+        if (receiptHash) {
+          const dupHash = findDuplicateReceiptHash({
+            receiptHash,
+            reservations: db.reservations,
+            orders: db.orders,
+          });
+          if (dupHash) return fail(formatDuplicateReceiptMessage(dupHash), 409);
+        }
+        if (receiptReference) {
+          const dupRef = findDuplicateReceiptReference({
+            referenceNumber: receiptReference,
+            reservations: db.reservations,
+            orders: db.orders,
+            inquiries: db.inquiries,
+          });
+          if (dupRef) return fail(formatDuplicateReceiptMessage(dupRef), 409);
+        }
         const prevSummary = computeReservationPaymentSummary(target);
+        const amountCOP = Math.max(
+          0,
+          Number(body.amountCOP) || cachedMeta?.validation.amountCOP || 0
+        );
         const entry: ReservationPaymentEntry = {
           id: makeShortId('pay'),
-          amountCOP: Math.max(0, Number(body.amountCOP) || 0),
+          amountCOP,
           sentAt: String(body.sentAt || new Date().toISOString()),
           kind: (body.kind as PaymentEntryKind) || 'abono',
           paymentOrder: prevSummary.nextPaymentOrder,
-          reference: typeof body.reference === 'string' ? body.reference : undefined,
+          reference: receiptReference,
           note: typeof body.note === 'string' ? body.note : undefined,
           recordedAt: new Date().toISOString(),
           recordedByEmail: session.user.email,
@@ -1224,6 +1708,8 @@ export default {
           receiptKind: body.paymentReceiptKind === 'video' ? 'video' : 'image',
           receiptName:
             typeof body.paymentReceiptName === 'string' ? body.paymentReceiptName : undefined,
+          receiptHash,
+          receiptValidation: cachedMeta?.validation,
         };
         target.paymentEntries = [...(target.paymentEntries || []), entry];
         const summary = computeReservationPaymentSummary(target);
@@ -1360,13 +1846,50 @@ export default {
             : [],
           companionGuides: [],
         });
-        const receiptUrl =
-          typeof body.paymentReceiptUrl === 'string' && body.paymentReceiptUrl.trim()
-            ? body.paymentReceiptUrl.trim()
-            : undefined;
+        const receiptUrlRaw = String(
+          body.paymentReceiptUrl || body.paymentReceiptCloudUrl || ''
+        ).trim();
+        let receiptUrl: string | undefined;
+        if (receiptUrlRaw) {
+          const check = validateReservationPaymentReceipt({ url: receiptUrlRaw, kind: 'image' });
+          if (!check.ok) return fail(check.error || 'Comprobante inválido.', 400);
+          receiptUrl = check.normalizedUrl;
+        }
+        const cachedMeta = receiptUrl ? validatedReceiptByUrl.get(receiptUrl) : undefined;
+        const receiptReference =
+          String(body.receiptReference || cachedMeta?.referenceNumber || '').trim() || undefined;
+        const receiptHash =
+          String(body.receiptHash || cachedMeta?.receiptHash || '').trim() || undefined;
+        if (receiptHash) {
+          const dupHash = findDuplicateReceiptHash({
+            receiptHash,
+            reservations: db.reservations,
+            orders: db.orders,
+          });
+          if (dupHash) return fail(formatDuplicateReceiptMessage(dupHash), 409);
+        }
+        if (receiptReference) {
+          const dupRef = findDuplicateReceiptReference({
+            referenceNumber: receiptReference,
+            reservations: db.reservations,
+            orders: db.orders,
+            inquiries: db.inquiries,
+          });
+          if (dupRef) return fail(formatDuplicateReceiptMessage(dupRef), 409);
+        }
+        const nextPurchaseNumber = getNextSequentialNumber(db.billingCounters?.purchaseCount, [
+          ...db.reservations.map((r) => r.purchaseNumber),
+          ...db.orders.map((o) => o.purchaseNumber),
+        ]);
+        db.billingCounters = {
+          purchaseCount: nextPurchaseNumber,
+          invoiceCount: db.billingCounters?.invoiceCount || 0,
+        };
+        const nowIso = new Date().toISOString();
         const reservation: Reservation = {
           id: makeShortId('res'),
           code: makePassCode('NT-GUIA'),
+          purchaseNumber: nextPurchaseNumber,
           expeditionId: `private-guide:${guide.id}`,
           expeditionTitle: `Líder de Expedición Privado · ${guide.name} (${pricing.routeLabel})`,
           departureDateISO: startDateISO,
@@ -1385,21 +1908,35 @@ export default {
           discountPercent: 0,
           discountAmountCOP: 0,
           totalCOP: pricing.totalCOP,
-          createdAt: new Date().toISOString(),
+          createdAt: nowIso,
           status: 'Pendiente de pago',
           paymentStatus: 'Pendiente',
           paymentReference: PRIVATE_GUIDE_VIATICOS_NOTICE,
           paymentReceiptUrl: receiptUrl,
           paymentReceiptCloudUrl: receiptUrl,
+          paymentReceiptKind: receiptUrl ? 'image' : undefined,
+          paymentReceiptName: receiptUrl
+            ? String(body.paymentReceiptName || 'Comprobante de pago').slice(0, 80)
+            : undefined,
+          paymentReceiptUploadedAt: receiptUrl ? nowIso : undefined,
           paymentChannel: normalizePaymentChannel(body.paymentChannel) || undefined,
+          receiptReference,
+          receiptHash,
+          receiptValidation: cachedMeta?.validation,
           bookingCategory: 'private-guide',
           guideId: guide.id,
           guideName: guide.name,
           viaticosAccepted: true,
         };
         db.reservations.unshift(reservation);
+        const emailNotification = await sendReservationEmailNotification({
+          env,
+          db,
+          reservation,
+          type: 'reservation_received',
+        });
         await saveState(env, db);
-        return json({ reservation }, 201);
+        return json({ reservation, emailNotification }, 201);
       }
 
       // Orders
@@ -1431,12 +1968,45 @@ export default {
           }
           normalizedReceiptUrl = check.normalizedUrl;
         }
+        const cachedMeta = normalizedReceiptUrl
+          ? validatedReceiptByUrl.get(normalizedReceiptUrl)
+          : undefined;
+        const receiptReference =
+          String(body.receiptReference || cachedMeta?.referenceNumber || '').trim() || undefined;
+        const receiptHash =
+          String(body.receiptHash || cachedMeta?.receiptHash || '').trim() || undefined;
+        if (receiptHash) {
+          const dupHash = findDuplicateReceiptHash({
+            receiptHash,
+            reservations: db.reservations,
+            orders: db.orders,
+          });
+          if (dupHash) return fail(formatDuplicateReceiptMessage(dupHash), 409);
+        }
+        if (receiptReference) {
+          const dupRef = findDuplicateReceiptReference({
+            referenceNumber: receiptReference,
+            reservations: db.reservations,
+            orders: db.orders,
+            inquiries: db.inquiries,
+          });
+          if (dupRef) return fail(formatDuplicateReceiptMessage(dupRef), 409);
+        }
+        const nextPurchaseNumber = getNextSequentialNumber(db.billingCounters?.purchaseCount, [
+          ...db.reservations.map((r) => r.purchaseNumber),
+          ...db.orders.map((o) => o.purchaseNumber),
+        ]);
+        db.billingCounters = {
+          purchaseCount: nextPurchaseNumber,
+          invoiceCount: db.billingCounters?.invoiceCount || 0,
+        };
         const totals = calculateCartTotals(
           items.map((item) => ({ ...item, imageUrl: '', maxStock: 99 }))
         );
         const order: Order = {
           id: makeShortId('ord'),
           orderNumber: makePassCode('NT-PED'),
+          purchaseNumber: nextPurchaseNumber,
           userId: session.user.id,
           customerName: String(body.customerName || session.user.fullName),
           email: String(body.email || session.user.email).toLowerCase(),
@@ -1457,6 +2027,9 @@ export default {
               ? body.paymentReceiptCloudUrl.trim()
               : normalizedReceiptUrl,
           paymentChannel: normalizePaymentChannel(body.paymentChannel) || undefined,
+          receiptReference,
+          receiptHash,
+          receiptValidation: cachedMeta?.validation,
         };
         for (const item of items) {
           const prod = db.products.find((p) => p.id === item.productId);
@@ -2164,15 +2737,105 @@ export default {
           const idx = db.reservations.findIndex((r) => r.id === id);
           if (idx < 0) return fail('Reserva no encontrada.', 404);
           if (method === 'PATCH') {
-            db.reservations[idx] = {
-              ...db.reservations[idx],
+            const r = db.reservations[idx];
+            const prevStatus = r.status;
+            const prevPaymentStatus = r.paymentStatus;
+            const updated: Reservation = {
+              ...r,
               ...(body as Partial<Reservation>),
             };
+            db.reservations[idx] = updated;
+            const nowIso = new Date().toISOString();
+            const verifyByEmail = session.user.email;
+            let quickVerifiedEntry: ReservationPaymentEntry | undefined;
+            if (
+              prevPaymentStatus !== 'Verificado' &&
+              updated.paymentStatus === 'Verificado' &&
+              updated.status !== 'Cancelada'
+            ) {
+              const currentSummary = computeReservationPaymentSummary(updated);
+              const invoiceNum = assignSequentialInvoiceToReservation(db, updated, nowIso);
+              const hadPendingEntries =
+                Array.isArray(updated.paymentEntries) &&
+                updated.paymentEntries.some((entry) => entry.verificationStatus === 'Pendiente');
+              if (hadPendingEntries && Array.isArray(updated.paymentEntries)) {
+                updated.paymentEntries = updated.paymentEntries.map((entry) =>
+                  entry.verificationStatus === 'Pendiente'
+                    ? {
+                        ...entry,
+                        verificationStatus: 'Verificado',
+                        verifiedAt: nowIso,
+                        verifiedByEmail: verifyByEmail,
+                        invoiceNumber: invoiceNum,
+                      }
+                    : entry
+                );
+                const afterVerify = computeReservationPaymentSummary(updated);
+                updated.paidAmountCOP = afterVerify.verifiedPaidAmountCOP;
+                updated.balanceDueCOP = afterVerify.remainingBalanceCOP;
+                if (afterVerify.remainingBalanceCOP === 0) {
+                  updated.lastPaymentKind = 'pago_completo';
+                }
+                quickVerifiedEntry = updated.paymentEntries[0];
+              } else if (currentSummary.remainingBalanceCOP > 0 || !updated.paymentEntries?.length) {
+                const payDelta = Math.max(0, updated.totalCOP - currentSummary.paidAmountCOP);
+                quickVerifiedEntry = {
+                  id: makeShortId('pay'),
+                  amountCOP: payDelta > 0 ? payDelta : updated.totalCOP,
+                  sentAt: updated.paymentReceiptUploadedAt || updated.createdAt || nowIso,
+                  kind: 'pago_completo',
+                  reference: updated.receiptReference || updated.paymentReference,
+                  note: 'Pago completo verificado desde administración',
+                  recordedAt: nowIso,
+                  recordedByEmail: verifyByEmail,
+                  invoiceNumber: invoiceNum,
+                  paymentOrder: currentSummary.nextPaymentOrder,
+                  source: 'admin',
+                  verificationStatus: 'Verificado',
+                  verifiedAt: nowIso,
+                  verifiedByEmail: verifyByEmail,
+                };
+                updated.paymentEntries = [quickVerifiedEntry, ...(updated.paymentEntries || [])];
+                updated.paidAmountCOP = updated.totalCOP;
+                updated.lastPaymentKind = 'pago_completo';
+                updated.balanceDueCOP = 0;
+              } else {
+                updated.balanceDueCOP = 0;
+              }
+            }
+
+            let emailNotification: ReservationEmailRecord | undefined;
+            if (
+              prevPaymentStatus !== 'Verificado' &&
+              updated.paymentStatus === 'Verificado' &&
+              updated.status !== 'Cancelada'
+            ) {
+              emailNotification = await sendReservationEmailNotification({
+                env,
+                db,
+                reservation: updated,
+                latestEntry: quickVerifiedEntry || updated.paymentEntries?.[0],
+                type: 'payment_verified',
+              });
+            } else if (
+              prevStatus !== 'Cancelada' &&
+              updated.status === 'Cancelada' &&
+              updated.cancellationReason
+            ) {
+              emailNotification = await sendReservationEmailNotification({
+                env,
+                db,
+                reservation: updated,
+                type: 'payment_not_found_cancelled',
+                reason: updated.cancellationReason,
+              });
+            }
             await saveState(env, db);
             return json({
-              reservation: db.reservations[idx],
+              reservation: updated,
               reservations: db.reservations,
               expeditions: db.expeditions,
+              ...(emailNotification ? { emailNotification } : {}),
             });
           }
           if (method === 'DELETE') {
@@ -2213,22 +2876,28 @@ export default {
           }
           const prevSummary = computeReservationPaymentSummary(target);
           const nowIso = new Date().toISOString();
+          const kind = (body.kind as PaymentEntryKind) || 'abono';
+          const invoiceNum =
+            kind !== 'no_existe_cancelacion'
+              ? assignSequentialInvoiceToReservation(db, target, nowIso)
+              : undefined;
           const entry: ReservationPaymentEntry = {
             id: makeShortId('pay'),
             amountCOP,
             sentAt: String(body.sentAt || nowIso),
-            kind: (body.kind as PaymentEntryKind) || 'abono',
+            kind,
             paymentOrder: prevSummary.nextPaymentOrder,
             reference: typeof body.reference === 'string' ? body.reference : undefined,
             note: typeof body.note === 'string' ? body.note : undefined,
             recordedAt: nowIso,
             recordedByEmail: session.user.email,
+            ...(invoiceNum ? { invoiceNumber: invoiceNum } : {}),
             source: 'admin',
             verificationStatus: 'Verificado',
             verifiedAt: nowIso,
             verifiedByEmail: session.user.email,
           };
-          const nextEntries = [...(target.paymentEntries || []), entry];
+          const nextEntries = [entry, ...(target.paymentEntries || [])];
           target.paymentEntries = nextEntries;
           const totalPaid = nextEntries
             .filter((e) => e.verificationStatus !== 'Rechazado' && e.kind !== 'no_existe_cancelacion')
@@ -2242,16 +2911,17 @@ export default {
             target.paymentStatus = 'Verificado';
             target.status = 'Pagada';
           }
-          const emailNotification: ReservationEmailRecord = {
-            id: makeShortId('eml'),
-            type: 'payment_verified',
-            toEmail: target.email,
-            subject: `Pago registrado · ${target.code}`,
-            previewText: `Se registró un pago de $${entry.amountCOP.toLocaleString('es-CO')} COP.`,
-            deliveryMode: 'preview',
-            sentAt: nowIso,
-          };
-          target.emailNotifications = [...(target.emailNotifications || []), emailNotification];
+          const emailNotification = await sendReservationEmailNotification({
+            env,
+            db,
+            reservation: target,
+            latestEntry: entry,
+            type:
+              entry.kind === 'no_existe_cancelacion'
+                ? 'payment_not_found_cancelled'
+                : 'payment_verified',
+            reason: entry.kind === 'no_existe_cancelacion' ? entry.note : undefined,
+          });
           await saveState(env, db);
           return json({
             reservation: target,
@@ -2274,6 +2944,10 @@ export default {
           const action = body.action === 'reject' ? 'reject' : 'verify';
           const adminEmail = session.user.email;
           const nowIso = new Date().toISOString();
+          const sharedInvoiceNumber =
+            action === 'verify'
+              ? assignSequentialInvoiceToReservation(db, target, nowIso)
+              : target.invoiceNumber;
           let updatedEntry: ReservationPaymentEntry | undefined;
           const nextEntries = (target.paymentEntries || []).map((e) => {
             if (e.id !== entryId) return e;
@@ -2282,6 +2956,9 @@ export default {
               verificationStatus: action === 'verify' ? 'Verificado' : 'Rechazado',
               verifiedAt: nowIso,
               verifiedByEmail: adminEmail,
+              ...(sharedInvoiceNumber && action === 'verify'
+                ? { invoiceNumber: sharedInvoiceNumber }
+                : {}),
               ...(typeof body.note === 'string' && body.note.trim() ? { note: body.note.trim() } : {}),
             };
             return updatedEntry;
@@ -2296,6 +2973,17 @@ export default {
           if (verifiedPaid >= target.totalCOP) {
             target.paymentStatus = 'Verificado';
             target.status = 'Pagada';
+            target.lastPaymentKind = 'pago_completo';
+          }
+          let emailNotification: ReservationEmailRecord | undefined;
+          if (action === 'verify') {
+            emailNotification = await sendReservationEmailNotification({
+              env,
+              db,
+              reservation: target,
+              latestEntry: updatedEntry,
+              type: 'payment_verified',
+            });
           }
           await saveState(env, db);
           return json({
@@ -2303,6 +2991,7 @@ export default {
             paymentEntry: updatedEntry,
             reservations: db.reservations,
             expeditions: db.expeditions,
+            ...(emailNotification ? { emailNotification } : {}),
           });
         }
 
@@ -2314,16 +3003,12 @@ export default {
           const id = decodeURIComponent(resAdminReminderMatch[1]);
           const target = db.reservations.find((r) => r.id === id);
           if (!target) return fail('Reserva no encontrada.', 404);
-          const emailNotification: ReservationEmailRecord = {
-            id: makeShortId('eml'),
+          const emailNotification = await sendReservationEmailNotification({
+            env,
+            db,
+            reservation: target,
             type: 'abono_8day_reminder',
-            toEmail: target.email,
-            subject: `Recordatorio de saldo · ${target.expeditionTitle}`,
-            previewText: `Recuerda completar el saldo pendiente de tu reserva ${target.code}.`,
-            deliveryMode: 'preview',
-            sentAt: new Date().toISOString(),
-          };
-          target.emailNotifications = [...(target.emailNotifications || []), emailNotification];
+          });
           await saveState(env, db);
           return json({
             reservation: target,
@@ -2339,10 +3024,32 @@ export default {
           const idx = db.orders.findIndex((o) => o.id === id);
           if (idx < 0) return fail('Pedido no encontrado.', 404);
           if (method === 'PATCH') {
-            db.orders[idx] = { ...db.orders[idx], ...(body as Partial<Order>) };
+            const updated: Order = { ...db.orders[idx], ...(body as Partial<Order>) };
+            if (
+              updated.status !== 'Cancelado' &&
+              (updated.paymentStatus === 'Verificado' ||
+                updated.status === 'Pagado' ||
+                updated.status === 'Enviado')
+            ) {
+              if (!updated.invoiceSequence) {
+                const nextInvSeq = getNextSequentialNumber(db.billingCounters?.invoiceCount, [
+                  ...db.reservations.map((item) => item.invoiceSequence),
+                  ...db.orders.map((item) => item.invoiceSequence),
+                ]);
+                updated.invoiceSequence = nextInvSeq;
+                db.billingCounters = {
+                  purchaseCount: db.billingCounters?.purchaseCount || 0,
+                  invoiceCount: nextInvSeq,
+                };
+              }
+              updated.invoiceNumber =
+                updated.invoiceNumber || buildInvoiceNumber(updated.orderNumber);
+              updated.invoiceIssuedAt = updated.invoiceIssuedAt || new Date().toISOString();
+            }
+            db.orders[idx] = updated;
             await saveState(env, db);
             return json({
-              order: db.orders[idx],
+              order: updated,
               orders: db.orders,
               products: db.products,
             });

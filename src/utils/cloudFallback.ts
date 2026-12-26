@@ -589,46 +589,10 @@ export async function handleStaticCloudRequest(
     if (!canWriteToCloud()) {
       return fail('Inicia sesión con Google antes de subir tu comprobante.', 401);
     }
-    const dataBase64 = String(body.dataBase64 || '');
-    const filename = String(body.filename || 'comprobante.jpg');
-    const mimeType = String(body.mimeType || 'image/jpeg');
-    const totalCOP = Math.max(0, Number(body.totalCOP) || 0);
-    const saveOnValid = Boolean(body.saveOnValid);
-    let asset: MediaAsset | undefined;
-    if (saveOnValid && dataBase64) {
-      const ref = await uploadReceiptToCloudMedia(dataBase64, filename, mimeType);
-      if (!ref) {
-        return fail(
-          'No se pudo guardar la foto del comprobante en la nube. Verifica tu conexión, que la imagen pese menos de 5 MB y que tu sesión con Google siga activa.',
-          400
-        );
-      }
-      asset = {
-        id: makeShortId('rcp'),
-        name: filename,
-        kind: 'image',
-        mimeType,
-        sizeBytes: Math.round((dataBase64.length * 3) / 4),
-        url: ref,
-        uploadedAt: new Date().toISOString(),
-      };
-    }
-    const validation: ReceiptValidationSummary = {
-      ok: true,
-      isPaymentReceipt: true,
-      classification: 'pago_completo',
-      amountCOP: totalCOP,
-      expectedTotalCOP: totalCOP,
-      maxAbonoCOP: totalCOP,
-      abonoAllowed: totalCOP >= 120000,
-      remainingBalanceCOP: 0,
-      destinationMatches: true,
-      destinationPhone: EXPECTED_PAYMENT_PHONE,
-      selectedChannel: body.selectedChannel as ReceiptValidationSummary['selectedChannel'],
-      reasons: [],
-      validatedAt: new Date().toISOString(),
-    };
-    return ok({ ok: true, validation, ...(asset ? { asset } : {}) });
+    return fail(
+      'La verificación automática de comprobantes (detección de recibo real, valor y duplicados) requiere el servidor Cloudflare Worker con GEMINI_API_KEY configurado.',
+      503
+    );
   }
 
   // 4. Reservations
