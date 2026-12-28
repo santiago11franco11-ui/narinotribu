@@ -839,15 +839,106 @@ function parseReceiptJsonPayload(rawText: string): Partial<{
   }
 }
 
-async function readGeminiErrorSummary(res: Response): Promise<string> {
+let cachedDiscoveredGeminiModels: { models: string[]; fetchedAt: number; keyHint: string } | null =
+  null;
+const DISCOVERED_MODELS_TTL_MS = 30 * 60 * 1000;
+
+async function readGeminiErrorSummary(
+  res: Response,
+  model?: string,
+  mode?: string
+): Promise<string> {
+  const tag = model ? ` [${model}${mode ? `/${mode}` : ''}]` : '';
+  let detail = '';
   try {
-    const data = (await res.json()) as { error?: { message?: string; status?: string } };
-    const msg = String(data?.error?.message || '').replace(/\s+/g, ' ').trim();
-    if (msg) return `Gemini HTTP ${res.status}: ${msg.slice(0, 140)}`;
+    const raw = await res.text();
+    const trimmed = raw.replace(/\s+/g, ' ').trim();
+    if (trimmed) {
+      try {
+        const data = JSON.parse(trimmed) as { error?: { message?: string; status?: string } };
+        detail = String(data?.error?.message || data?.error?.status || '').trim();
+      } catch {
+        detail = trimmed.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      }
+    }
   } catch {
-    // Ignore non-JSON error body
+    // Ignore body read error
   }
-  return `Gemini HTTP ${res.status}`;
+  if (detail) return `Gemini HTTP ${res.status}${tag}: ${detail.slice(0, 160)}`;
+  return `Gemini HTTP ${res.status}${tag}`;
+}
+
+function rankDiscoveredGeminiModel(modelId: string): number {
+  const m = modelId.toLowerCase();
+  if (m === 'gemini-3.5-flash-lite') return 1;
+  if (m === 'gemini-helium') return 2;
+  if (m.includes('flash-lite')) return 10;
+  if (m.includes('flash') && !m.includes('thinking')) return 20;
+  if (m.includes('helium')) return 25;
+  if (m.includes('pro')) return 40;
+  return 60;
+}
+
+async function discoverAvailableGeminiModels(
+  apiKey: string,
+  excludeModels: Set<string>
+): Promise<string[]> {
+  const keyHint = apiKey.slice(-6);
+  if (
+    cachedDiscoveredGeminiModels &&
+    cachedDiscoveredGeminiModels.keyHint === keyHint &&
+    Date.now() - cachedDiscoveredGeminiModels.fetchedAt < DISCOVERED_MODELS_TTL_MS
+  ) {
+    return cachedDiscoveredGeminiModels.models.filter((m) => !excludeModels.has(m));
+  }
+
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', {
+      method: 'GET',
+      headers: {
+        'x-goog-api-key': apiKey,
+      },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      models?: Array<{
+        name?: string;
+        supportedGenerationMethods?: string[];
+      }>;
+    };
+    const candidates = (data.models || [])
+      .filter((entry) => {
+        const methods = entry.supportedGenerationMethods || [];
+        return methods.includes('generateContent');
+      })
+      .map((entry) => String(entry.name || '').replace(/^models\//i, '').trim())
+      .filter((id) => {
+        if (!id || !id.toLowerCase().startsWith('gemini-')) return false;
+        const lower = id.toLowerCase();
+        // Exclude non-vision/specialized models and retired legacy families
+        if (
+          /embedding|imagen|veo|lyria|tts|audio|transcribe|live|aqa|robotics|computer-use|deep-research|decision|image|gemini-1\.|gemini-2\.0|gemini-pro$/i.test(
+            lower
+          )
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const ra = rankDiscoveredGeminiModel(a);
+        const rb = rankDiscoveredGeminiModel(b);
+        if (ra !== rb) return ra - rb;
+        return b.localeCompare(a);
+      });
+
+    const unique = Array.from(new Set(candidates)).slice(0, 6);
+    cachedDiscoveredGeminiModels = { models: unique, fetchedAt: Date.now(), keyHint };
+    return unique.filter((m) => !excludeModels.has(m));
+  } catch {
+    return [];
+  }
 }
 
 async function inspectReceiptImageWithGeminiRest(params: {
@@ -880,13 +971,14 @@ async function inspectReceiptImageWithGeminiRest(params: {
     'ref (PRIORIZA número de aprobación, comprobante No., referencia, referencia interna, número de comprobante, No. de autorización, ID de transacción o CUS; tal como aparece sin palabras extra). ' +
     'Responde SOLO un objeto JSON con claves: ok (boolean), val (integer), tel (string), nom (string), plat (string), ref (string), err (string).';
 
-  const models = ['gemini-3.5-flash-lite', 'gemini-helium'];
+  const baseModels = ['gemini-3.5-flash-lite', 'gemini-helium'];
+  const triedSet = new Set<string>(baseModels);
   const attempts: Array<{ mode: 'interactions' | 'generateContent'; model: string }> = [
-    ...models.map((model) => ({ mode: 'interactions' as const, model })),
-    ...models.map((model) => ({ mode: 'generateContent' as const, model })),
+    ...baseModels.map((model) => ({ mode: 'interactions' as const, model })),
+    ...baseModels.map((model) => ({ mode: 'generateContent' as const, model })),
   ];
 
-  let parsed: Partial<{
+  type ParsedReceiptJson = Partial<{
     ok: boolean;
     val: number;
     tel: string;
@@ -894,11 +986,21 @@ async function inspectReceiptImageWithGeminiRest(params: {
     plat: string;
     ref: string;
     err: string;
-  }> | null = null;
+  }>;
+
+  let parsed: ParsedReceiptJson | null = null;
   let lastErrorMsg = '';
   let lastHttpStatus = 0;
+  let sawNotFound = false;
 
-  for (const attempt of attempts) {
+  const tryAttempt = async (attempt: {
+    mode: 'interactions' | 'generateContent';
+    model: string;
+  }): Promise<
+    | { status: 'ok'; data: ParsedReceiptJson }
+    | { status: 'continue' }
+    | { status: 'invalid_key' }
+  > => {
     try {
       const isInteractions = attempt.mode === 'interactions';
       const endpoint = isInteractions
@@ -939,26 +1041,21 @@ async function inspectReceiptImageWithGeminiRest(params: {
           'x-goog-api-key': apiKey,
         },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(18_000),
+        signal: AbortSignal.timeout(12_000),
       });
 
       if (!res.ok) {
         lastHttpStatus = res.status;
-        lastErrorMsg = await readGeminiErrorSummary(res);
-        // Invalid or unauthorized API key won't succeed on another model/endpoint
+        if (res.status === 404) sawNotFound = true;
+        lastErrorMsg = await readGeminiErrorSummary(res, attempt.model, attempt.mode);
         if (
           res.status === 401 ||
           res.status === 403 ||
           (res.status === 400 && /api[_ ]?key/i.test(lastErrorMsg))
         ) {
-          return {
-            ok: false,
-            status: 503,
-            message:
-              'La clave GEMINI_API_KEY configurada en Cloudflare Worker no es válida o no tiene permisos. Revísala en Configuración → Variables y secretos.',
-          };
+          return { status: 'invalid_key' };
         }
-        continue;
+        return { status: 'continue' };
       }
 
       const data = (await res.json()) as {
@@ -971,19 +1068,55 @@ async function inspectReceiptImageWithGeminiRest(params: {
           ).trim();
 
       if (!rawText) {
-        lastErrorMsg = `Respuesta vacía de verificación (${attempt.model})`;
-        continue;
+        lastErrorMsg = `Respuesta vacía [${attempt.model}/${attempt.mode}]`;
+        return { status: 'continue' };
       }
 
       const candidate = parseReceiptJsonPayload(rawText);
       if (!candidate) {
-        lastErrorMsg = `No se pudo interpretar la respuesta (${attempt.model})`;
-        continue;
+        lastErrorMsg = `JSON inválido [${attempt.model}/${attempt.mode}]`;
+        return { status: 'continue' };
       }
-      parsed = candidate;
-      break;
+      return { status: 'ok', data: candidate };
     } catch (err) {
-      lastErrorMsg = err instanceof Error ? err.message : 'Error consultando verificación';
+      lastErrorMsg = `${err instanceof Error ? err.message : 'Error de red'} [${attempt.model}/${attempt.mode}]`;
+      return { status: 'continue' };
+    }
+  };
+
+  for (const attempt of attempts) {
+    const outcome = await tryAttempt(attempt);
+    if (outcome.status === 'ok') {
+      parsed = outcome.data;
+      break;
+    }
+    if (outcome.status === 'invalid_key') {
+      return {
+        ok: false,
+        status: 503,
+        message:
+          'La clave GEMINI_API_KEY configurada en Cloudflare Worker no es válida o no tiene permisos. Revísala en Configuración → Variables y secretos.',
+      };
+    }
+  }
+
+  // Self-healing fallback: if default models returned 404 on this specific API key, discover active models dynamically.
+  if (!parsed && sawNotFound) {
+    const discovered = (await discoverAvailableGeminiModels(apiKey, triedSet)).slice(0, 3);
+    for (const model of discovered) {
+      const outcome = await tryAttempt({ mode: 'generateContent', model });
+      if (outcome.status === 'ok') {
+        parsed = outcome.data;
+        break;
+      }
+      if (outcome.status === 'invalid_key') {
+        return {
+          ok: false,
+          status: 503,
+          message:
+            'La clave GEMINI_API_KEY configurada en Cloudflare Worker no es válida o no tiene permisos. Revísala en Configuración → Variables y secretos.',
+        };
+      }
     }
   }
 
@@ -1158,6 +1291,8 @@ export default {
         return json({
           ok: true,
           mode: 'cloudflare-worker',
+          receiptVerifierVersion: '2026-12-28-v2',
+          geminiConfigured: Boolean(String(env.GEMINI_API_KEY || '').trim()),
           storage: env.DB ? 'd1' : 'memory',
           mediaStorage: env.MEDIA ? 'r2' : env.DB ? 'd1-fallback' : 'none',
           d1Bound: Boolean(env.DB),
