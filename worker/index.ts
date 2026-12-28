@@ -49,6 +49,12 @@ import {
   buildReservationReceivedEmail,
 } from '../src/utils/reservationEmails.ts';
 import {
+  applyRetentionPolicyToState,
+  buildLedgerEntryFromOrder,
+  buildLedgerEntryFromReservation,
+  upsertAccountingLedgerEntry,
+} from '../src/utils/retentionPolicy.ts';
+import {
   appendConsentVersionHistory,
   calculateCartTotals,
   calculatePrivateGuidePricing,
@@ -74,6 +80,7 @@ import {
   normalizeEventWhatsappDispatches,
 } from '../src/utils/whatsappCampaign.ts';
 import type {
+  AccountingLedgerEntry,
   AdminAccount,
   AdminRole,
   AnalyticsDailyBucket,
@@ -98,6 +105,7 @@ import type {
   Reservation,
   ReservationEmailRecord,
   ReservationPaymentEntry,
+  RetentionCleanupSummary,
   SiteConfig,
   StaffInvitation,
   StaffInvitationRole,
@@ -158,6 +166,8 @@ interface TribuDatabase {
   eventWhatsappDispatches?: Record<string, EventWhatsappDispatch>;
   deletedRecordIds?: DeletedRecordIds;
   billingCounters?: BillingCounters;
+  accountingLedger?: AccountingLedgerEntry[];
+  lastRetentionCleanupAt?: string;
   contentUpdatedAt?: Partial<
     Record<'siteConfig' | 'expeditions' | 'guides' | 'products' | 'posts' | 'reviews', number>
   >;
@@ -256,6 +266,8 @@ function normalizeDb(raw: Partial<TribuDatabase> | null | undefined): TribuDatab
     eventWhatsappDispatches: normalizeEventWhatsappDispatches(raw.eventWhatsappDispatches),
     deletedRecordIds,
     billingCounters: raw.billingCounters || { purchaseCount: 0, invoiceCount: 0 },
+    accountingLedger: Array.isArray(raw.accountingLedger) ? raw.accountingLedger : [],
+    lastRetentionCleanupAt: raw.lastRetentionCleanupAt,
     contentUpdatedAt: raw.contentUpdatedAt || {},
   };
 }
@@ -721,6 +733,7 @@ function findDuplicateReceiptHash(params: {
   receiptHash?: string;
   reservations: Reservation[];
   orders: Order[];
+  accountingLedger?: AccountingLedgerEntry[];
   excludeReservationId?: string;
   excludeOrderId?: string;
 }): import('../src/types/tribu.ts').DuplicateReceiptMatch | null {
@@ -764,7 +777,50 @@ function findDuplicateReceiptHash(params: {
       };
     }
   }
+  for (const entry of params.accountingLedger || []) {
+    if ((entry.receiptHashes || []).some((h) => h.toLowerCase() === target)) {
+      return {
+        source: entry.source,
+        code: entry.code,
+        invoiceNumber: entry.invoiceNumber || undefined,
+        referenceNumber: entry.receiptReferences?.[0] || target.slice(0, 12),
+        ownerName: entry.customerName || undefined,
+      };
+    }
+  }
   return null;
+}
+
+const RETENTION_AUTO_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+async function runStorageRetentionCleanup(
+  env: WorkerEnv,
+  db: TribuDatabase,
+  nowMs: number = Date.now()
+): Promise<RetentionCleanupSummary> {
+  const result = applyRetentionPolicyToState({
+    reservations: db.reservations,
+    orders: db.orders,
+    accountingLedger: db.accountingLedger || [],
+    billingCounters: db.billingCounters,
+    nowMs,
+  });
+
+  for (const url of result.urlsToDelete) {
+    await deleteStoredMedia(env, url);
+  }
+
+  db.reservations = result.reservations;
+  db.orders = result.orders;
+  db.accountingLedger = result.accountingLedger;
+  db.billingCounters = result.billingCounters;
+  if (result.urlsToDelete.length > 0) {
+    const removedSet = new Set(result.urlsToDelete);
+    db.mediaLibrary = db.mediaLibrary.filter((m) => !removedSet.has(m.url));
+  }
+  db.lastRetentionCleanupAt = result.summary.ranAt;
+  await saveState(env, db);
+  return result.summary;
 }
 
 function extractInteractionsOutputText(data: unknown): string {
@@ -1160,6 +1216,7 @@ function assignSequentialInvoiceToReservation(db: TribuDatabase, r: Reservation,
     const nextInvSeq = getNextSequentialNumber(db.billingCounters?.invoiceCount, [
       ...db.reservations.map((item) => item.invoiceSequence),
       ...db.orders.map((item) => item.invoiceSequence),
+      ...(db.accountingLedger || []).map((item) => item.invoiceSequence),
     ]);
     r.invoiceSequence = nextInvSeq;
     db.billingCounters = {
@@ -1169,6 +1226,7 @@ function assignSequentialInvoiceToReservation(db: TribuDatabase, r: Reservation,
   }
   r.invoiceNumber = invoiceNum;
   r.invoiceIssuedAt = r.invoiceIssuedAt || nowIso;
+  r.paymentVerifiedAt = r.paymentVerifiedAt || nowIso;
   return invoiceNum;
 }
 
@@ -1262,8 +1320,28 @@ async function sendReservationEmailNotification(params: {
   return record;
 }
 
+interface WorkerExecutionContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
 export default {
-  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+  async scheduled(_event: unknown, env: WorkerEnv, ctx?: WorkerExecutionContext): Promise<void> {
+    const task = (async () => {
+      const db = await loadState(env);
+      await runStorageRetentionCleanup(env, db);
+    })();
+    if (ctx?.waitUntil) {
+      ctx.waitUntil(task);
+    } else {
+      await task;
+    }
+  },
+
+  async fetch(
+    request: Request,
+    env: WorkerEnv,
+    ctx?: WorkerExecutionContext
+  ): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method.toUpperCase();
@@ -1285,6 +1363,21 @@ export default {
       }
 
       const db = await loadState(env);
+
+      // Run throttled automatic retention cleanup (7-day receipt purge + 15-day invoice archive)
+      const lastCleanupMs = db.lastRetentionCleanupAt ? Date.parse(db.lastRetentionCleanupAt) : 0;
+      if (
+        method === 'GET' &&
+        (path === '/api/bootstrap' || path === '/api/admin/overview') &&
+        (!lastCleanupMs || Date.now() - lastCleanupMs >= RETENTION_AUTO_INTERVAL_MS)
+      ) {
+        const bgCleanup = runStorageRetentionCleanup(env, db).catch((err) => {
+          console.error('[Retention cleanup error]', err);
+        });
+        if (ctx?.waitUntil) {
+          ctx.waitUntil(bgCleanup);
+        }
+      }
 
       // Health check
       if (path === '/api/health' && method === 'GET') {
@@ -1637,6 +1730,7 @@ export default {
           receiptHash,
           reservations: db.reservations,
           orders: db.orders,
+          accountingLedger: db.accountingLedger,
         });
         if (hashDup) {
           const dupMsg = formatDuplicateReceiptMessage(hashDup);
@@ -1683,6 +1777,7 @@ export default {
             reservations: db.reservations,
             orders: db.orders,
             inquiries: db.inquiries,
+            accountingLedger: db.accountingLedger,
           });
           if (refDup) {
             const dupMsg = formatDuplicateReceiptMessage(refDup);
@@ -1799,6 +1894,7 @@ export default {
             receiptHash,
             reservations: db.reservations,
             orders: db.orders,
+            accountingLedger: db.accountingLedger,
           });
           if (dupHash) return fail(formatDuplicateReceiptMessage(dupHash), 409);
         }
@@ -1808,12 +1904,14 @@ export default {
             reservations: db.reservations,
             orders: db.orders,
             inquiries: db.inquiries,
+            accountingLedger: db.accountingLedger,
           });
           if (dupRef) return fail(formatDuplicateReceiptMessage(dupRef), 409);
         }
         const nextPurchaseNumber = getNextSequentialNumber(db.billingCounters?.purchaseCount, [
           ...db.reservations.map((r) => r.purchaseNumber),
           ...db.orders.map((o) => o.purchaseNumber),
+          ...(db.accountingLedger || []).map((a) => a.purchaseNumber),
         ]);
         db.billingCounters = {
           purchaseCount: nextPurchaseNumber,
@@ -1895,6 +1993,7 @@ export default {
             receiptHash,
             reservations: db.reservations,
             orders: db.orders,
+            accountingLedger: db.accountingLedger,
             excludeReservationId: target.id,
           });
           if (dupHash) return fail(formatDuplicateReceiptMessage(dupHash), 409);
@@ -1905,6 +2004,7 @@ export default {
             reservations: db.reservations,
             orders: db.orders,
             inquiries: db.inquiries,
+            accountingLedger: db.accountingLedger,
             excludeReservationId: target.id,
           });
           if (dupRef) return fail(formatDuplicateReceiptMessage(dupRef), 409);
@@ -1949,6 +2049,7 @@ export default {
             receiptHash,
             reservations: db.reservations,
             orders: db.orders,
+            accountingLedger: db.accountingLedger,
           });
           if (dupHash) return fail(formatDuplicateReceiptMessage(dupHash), 409);
         }
@@ -1958,6 +2059,7 @@ export default {
             reservations: db.reservations,
             orders: db.orders,
             inquiries: db.inquiries,
+            accountingLedger: db.accountingLedger,
           });
           if (dupRef) return fail(formatDuplicateReceiptMessage(dupRef), 409);
         }
@@ -2141,6 +2243,7 @@ export default {
             receiptHash,
             reservations: db.reservations,
             orders: db.orders,
+            accountingLedger: db.accountingLedger,
           });
           if (dupHash) return fail(formatDuplicateReceiptMessage(dupHash), 409);
         }
@@ -2150,12 +2253,14 @@ export default {
             reservations: db.reservations,
             orders: db.orders,
             inquiries: db.inquiries,
+            accountingLedger: db.accountingLedger,
           });
           if (dupRef) return fail(formatDuplicateReceiptMessage(dupRef), 409);
         }
         const nextPurchaseNumber = getNextSequentialNumber(db.billingCounters?.purchaseCount, [
           ...db.reservations.map((r) => r.purchaseNumber),
           ...db.orders.map((o) => o.purchaseNumber),
+          ...(db.accountingLedger || []).map((a) => a.purchaseNumber),
         ]);
         db.billingCounters = {
           purchaseCount: nextPurchaseNumber,
@@ -2256,6 +2361,7 @@ export default {
             receiptHash,
             reservations: db.reservations,
             orders: db.orders,
+            accountingLedger: db.accountingLedger,
           });
           if (dupHash) return fail(formatDuplicateReceiptMessage(dupHash), 409);
         }
@@ -2265,12 +2371,14 @@ export default {
             reservations: db.reservations,
             orders: db.orders,
             inquiries: db.inquiries,
+            accountingLedger: db.accountingLedger,
           });
           if (dupRef) return fail(formatDuplicateReceiptMessage(dupRef), 409);
         }
         const nextPurchaseNumber = getNextSequentialNumber(db.billingCounters?.purchaseCount, [
           ...db.reservations.map((r) => r.purchaseNumber),
           ...db.orders.map((o) => o.purchaseNumber),
+          ...(db.accountingLedger || []).map((a) => a.purchaseNumber),
         ]);
         db.billingCounters = {
           purchaseCount: nextPurchaseNumber,
@@ -2589,6 +2697,27 @@ export default {
 
         if (path === '/api/admin/overview' && method === 'GET') {
           return json(buildAdminOverview(db, session.adminRole, session.user.email));
+        }
+
+        if (path === '/api/admin/accounting-ledger' && method === 'GET') {
+          if (!perms.canViewPayments) return fail('Sin permiso para consultar contabilidad.', 403);
+          return json({
+            ok: true,
+            accountingLedger: db.accountingLedger || [],
+            billingCounters: db.billingCounters || { purchaseCount: 0, invoiceCount: 0 },
+            lastRetentionCleanupAt: db.lastRetentionCleanupAt || null,
+          });
+        }
+
+        if (path === '/api/admin/storage/cleanup' && method === 'POST') {
+          if (!isLeader) return fail('Solo administradores principales.', 403);
+          const summary = await runStorageRetentionCleanup(env, db);
+          return json({
+            ok: true,
+            summary,
+            accountingLedgerCount: (db.accountingLedger || []).length,
+            billingCounters: db.billingCounters,
+          });
         }
 
         if (path === '/api/admin/analytics' && method === 'GET') {
@@ -3078,6 +3207,11 @@ export default {
               } else {
                 updated.balanceDueCOP = 0;
               }
+              updated.paymentVerifiedAt = updated.paymentVerifiedAt || nowIso;
+              db.accountingLedger = upsertAccountingLedgerEntry(
+                db.accountingLedger || [],
+                buildLedgerEntryFromReservation(updated, nowIso)
+              );
             }
 
             let emailNotification: ReservationEmailRecord | undefined;
@@ -3186,6 +3320,13 @@ export default {
           } else if (totalPaid >= target.totalCOP) {
             target.paymentStatus = 'Verificado';
             target.status = 'Pagada';
+            target.paymentVerifiedAt = target.paymentVerifiedAt || nowIso;
+          }
+          if (entry.kind !== 'no_existe_cancelacion') {
+            db.accountingLedger = upsertAccountingLedgerEntry(
+              db.accountingLedger || [],
+              buildLedgerEntryFromReservation(target, nowIso)
+            );
           }
           const emailNotification = await sendReservationEmailNotification({
             env,
@@ -3250,6 +3391,13 @@ export default {
             target.paymentStatus = 'Verificado';
             target.status = 'Pagada';
             target.lastPaymentKind = 'pago_completo';
+            target.paymentVerifiedAt = target.paymentVerifiedAt || nowIso;
+          }
+          if (action === 'verify') {
+            db.accountingLedger = upsertAccountingLedgerEntry(
+              db.accountingLedger || [],
+              buildLedgerEntryFromReservation(target, nowIso)
+            );
           }
           let emailNotification: ReservationEmailRecord | undefined;
           if (action === 'verify') {
@@ -3311,6 +3459,7 @@ export default {
                 const nextInvSeq = getNextSequentialNumber(db.billingCounters?.invoiceCount, [
                   ...db.reservations.map((item) => item.invoiceSequence),
                   ...db.orders.map((item) => item.invoiceSequence),
+                  ...(db.accountingLedger || []).map((item) => item.invoiceSequence),
                 ]);
                 updated.invoiceSequence = nextInvSeq;
                 db.billingCounters = {
@@ -3318,9 +3467,17 @@ export default {
                   invoiceCount: nextInvSeq,
                 };
               }
+              const nowOrderIso = new Date().toISOString();
               updated.invoiceNumber =
                 updated.invoiceNumber || buildInvoiceNumber(updated.orderNumber);
-              updated.invoiceIssuedAt = updated.invoiceIssuedAt || new Date().toISOString();
+              updated.invoiceIssuedAt = updated.invoiceIssuedAt || nowOrderIso;
+              if (updated.paymentStatus === 'Verificado') {
+                updated.paymentVerifiedAt = updated.paymentVerifiedAt || nowOrderIso;
+              }
+              db.accountingLedger = upsertAccountingLedgerEntry(
+                db.accountingLedger || [],
+                buildLedgerEntryFromOrder(updated, nowOrderIso)
+              );
             }
             db.orders[idx] = updated;
             await saveState(env, db);

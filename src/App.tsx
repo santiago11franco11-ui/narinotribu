@@ -670,8 +670,21 @@ export default function App() {
     setCart((prev) => prev.filter((item) => !(item.productId === productId && item.variant === variant)));
   };
 
-  const handleOrderConfirmed = (order: Order, updatedProducts: Product[]) => {
-    setProducts(updatedProducts);
+  const handleOrderConfirmed = (order: Order, updatedProducts?: Product[]) => {
+    if (Array.isArray(updatedProducts) && updatedProducts.length > 0) {
+      setProducts(updatedProducts);
+    } else {
+      setProducts((prev) =>
+        prev.map((prod) => {
+          const orderedQty = order.items
+            .filter((it) => it.productId === prod.id)
+            .reduce((sum, it) => sum + Math.max(0, Number(it.quantity) || 0), 0);
+          return orderedQty > 0
+            ? { ...prod, stock: Math.max(0, (Number(prod.stock) || 0) - orderedQty) }
+            : prod;
+        })
+      );
+    }
     setOrders((prev) => [order, ...prev]);
     setCart([]);
   };

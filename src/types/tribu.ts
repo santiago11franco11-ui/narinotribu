@@ -188,6 +188,8 @@ export interface Reservation {
   receiptReference?: string;
   receiptHash?: string;
   receiptValidation?: ReceiptValidationSummary;
+  paymentVerifiedAt?: string;
+  receiptPurgedAt?: string;
   cancellationReason?: string;
   cancelledAt?: string;
   refundAmountCOP?: number;
@@ -254,6 +256,7 @@ export interface ReservationPaymentEntry {
   extraDonationCOP?: number;
   verifiedAt?: string;
   verifiedByEmail?: string;
+  receiptPurgedAt?: string;
 }
 
 export interface ReservationEmailRecord {
@@ -346,6 +349,8 @@ export interface Order {
   paymentReceiptUploadedAt?: string;
   receiptHash?: string;
   receiptValidation?: ReceiptValidationSummary;
+  paymentVerifiedAt?: string;
+  receiptPurgedAt?: string;
   purchaseNumber?: number;
   invoiceSequence?: number;
   invoiceNumber?: string;
@@ -355,6 +360,39 @@ export interface Order {
 export interface BillingCounters {
   purchaseCount: number;
   invoiceCount: number;
+}
+
+export interface AccountingLedgerEntry {
+  id: string;
+  source: 'reserva' | 'guia' | 'tienda';
+  sourceId: string;
+  code: string;
+  purchaseNumber?: number;
+  invoiceSequence?: number;
+  invoiceNumber?: string;
+  invoiceIssuedAt?: string;
+  eventTitle: string;
+  eventDateISO?: string;
+  customerName: string;
+  customerDocumentId?: string;
+  customerEmail: string;
+  totalCOP: number;
+  totalPaidCOP: number;
+  paymentStatus: PaymentVerificationStatus;
+  verifiedAt?: string;
+  receiptReferences: string[];
+  receiptHashes: string[];
+  archivedAt: string;
+}
+
+export interface RetentionCleanupSummary {
+  ranAt: string;
+  purgedReceiptFilesCount: number;
+  purgedReservationReceiptsCount: number;
+  purgedOrderReceiptsCount: number;
+  purgedPaymentEntryReceiptsCount: number;
+  archivedInvoicesCount: number;
+  preservedAccountingRecordsCount: number;
 }
 
 export type GuideSpecialty = string;

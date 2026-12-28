@@ -342,7 +342,7 @@ export function CartDrawer({
         void saveOrderToCloud(order);
       }
       setConfirmedOrder(order);
-      onOrderConfirmed(order, products);
+      onOrderConfirmed(order, Array.isArray(products) ? products : []);
       setStep('confirmed');
     } catch (err) {
       if (err instanceof ApiError && err.errors) {

@@ -877,7 +877,21 @@ export async function handleStaticCloudRequest(
         503
       );
     }
-    return ok({ order }, 201);
+    let updatedProducts: Product[] = [];
+    try {
+      const state = await loadMergedSiteState();
+      updatedProducts = state.products.map((prod) => {
+        const qty = items
+          .filter((it) => it.productId === prod.id)
+          .reduce((sum, it) => sum + Math.max(0, Math.floor(Number(it.quantity) || 0)), 0);
+        return qty > 0
+          ? { ...prod, stock: Math.max(0, (Number(prod.stock) || 0) - qty) }
+          : prod;
+      });
+    } catch {
+      updatedProducts = [];
+    }
+    return ok({ order, products: updatedProducts }, 201);
   }
 
   // 7. Inquiries / Support

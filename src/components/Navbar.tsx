@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BadgeCheck, Menu, Shield, ShoppingBag, User, X } from 'lucide-react';
 import { BrandWordmark } from './BrandWordmark';
 import { useResolvedMediaUrl } from '../utils/cloudStore';
@@ -30,7 +30,12 @@ export function Navbar({
   siteConfig,
 }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
   const resolvedLogoUrl = useResolvedMediaUrl(siteConfig.logoUrl);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [resolvedLogoUrl]);
 
   const handleNav = (path: RoutePath) => {
     setMobileOpen(false);
@@ -49,11 +54,12 @@ export function Navbar({
           }}
           className="group inline-flex items-center gap-2.5 text-[#F3EFE6] hover:text-[#EAB344] transition-colors min-w-0 max-w-[calc(100%-6.5rem)] sm:max-w-none shrink"
         >
-          {resolvedLogoUrl ? (
+          {resolvedLogoUrl && !logoFailed ? (
             <img
               src={resolvedLogoUrl}
               alt={siteConfig.brandName}
               data-testid="custom-brand-logo"
+              onError={() => setLogoFailed(true)}
               className="w-9 h-9 rounded-lg object-contain bg-[#181F1C] border border-[#D99B26]/40 p-0.5 shrink-0"
             />
           ) : (

@@ -355,11 +355,20 @@ export interface DuplicateLookupInquiryLike {
   attachments?: Array<{ referenceNumber?: string }>;
 }
 
+export interface DuplicateLookupLedgerLike {
+  source: 'reserva' | 'guia' | 'tienda';
+  code: string;
+  invoiceNumber?: string;
+  customerName?: string;
+  receiptReferences?: string[];
+}
+
 export function findDuplicateReceiptReference(params: {
   referenceNumber?: string | null;
   reservations?: DuplicateLookupReservationLike[];
   orders?: DuplicateLookupOrderLike[];
   inquiries?: DuplicateLookupInquiryLike[];
+  accountingLedger?: DuplicateLookupLedgerLike[];
   excludeReservationId?: string;
   excludeOrderId?: string;
   excludeInquiryId?: string;
@@ -421,6 +430,20 @@ export function findDuplicateReceiptReference(params: {
           code: inq.id,
           referenceNumber: target,
           ownerName: inq.name || undefined,
+        };
+      }
+    }
+  }
+
+  for (const entry of params.accountingLedger || []) {
+    for (const ref of entry.receiptReferences || []) {
+      if (normalizeReceiptReference(ref) === target) {
+        return {
+          source: entry.source,
+          code: entry.code,
+          invoiceNumber: entry.invoiceNumber || undefined,
+          referenceNumber: target,
+          ownerName: entry.customerName || undefined,
         };
       }
     }
