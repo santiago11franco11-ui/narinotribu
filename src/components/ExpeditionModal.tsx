@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -312,6 +312,43 @@ export function ExpeditionModal({
   const defaultMealOption =
     mealConfig.mealEnabled && mealConfig.mealOptions.length > 0 ? mealConfig.mealOptions[0] : '';
 
+  const existingSelfReservation = useMemo(() => {
+    if (!expedition || !user || !Array.isArray(userReservations) || userReservations.length === 0) {
+      return null;
+    }
+    const userDocKey = normalizeDocumentIdKey(user.documentId);
+    const userEmail = (user.email || '').trim().toLowerCase();
+    const depId = selectedDeparture?.id;
+    const depDateISO = selectedDeparture?.dateISO || expedition.dateISO;
+
+    return (
+      userReservations.find((r) => {
+        if (r.status === 'Cancelada') return false;
+        if (r.expeditionId !== expedition.id) return false;
+        const sameDeparture =
+          (depId && r.departureId && r.departureId === depId) ||
+          (depDateISO && r.departureDateISO && r.departureDateISO === depDateISO) ||
+          (!depId && !r.departureId);
+        if (!sameDeparture) return false;
+
+        if (userDocKey.length >= 5) {
+          if (normalizeDocumentIdKey(r.documentId) === userDocKey) return true;
+          if (
+            Array.isArray(r.travelers) &&
+            r.travelers.some((t) => normalizeDocumentIdKey(t.documentId) === userDocKey)
+          ) {
+            return true;
+          }
+        }
+        if (r.bookingFor !== 'other') {
+          if (user.id && r.userId && r.userId === user.id) return true;
+          if (userEmail && r.email && r.email.trim().toLowerCase() === userEmail) return true;
+        }
+        return false;
+      }) || null
+    );
+  }, [expedition?.id, expedition?.dateISO, selectedDeparture?.id, selectedDeparture?.dateISO, user?.id, user?.documentId, user?.email, userReservations]);
+
   // Reset booking state when switching expeditions
   useEffect(() => {
     if (!expedition) return;
@@ -362,6 +399,17 @@ export function ExpeditionModal({
         : prev
     );
   }, [selectedDeparture?.id]);
+
+  // If the signed-in user already owns a spot in this departure, block "Para mí" and switch to "Para otra persona"
+  useEffect(() => {
+    if (!expedition || !existingSelfReservation || bookingFor !== 'self') return;
+    setBookingFor('other');
+    setTravelers((prev) => {
+      const next = [...prev];
+      next[0] = createEmptyTraveler(undefined, defaultMealOption);
+      return next;
+    });
+  }, [expedition?.id, selectedDeparture?.id, existingSelfReservation?.id, bookingFor, defaultMealOption]);
 
   // Clamp spots when switching dates or if availableSpots drops
   useEffect(() => {
@@ -508,6 +556,9 @@ export function ExpeditionModal({
     : effectiveUnitPriceCOP;
 
   const handleSwitchBookingFor = (nextMode: BookingForType) => {
+    if (nextMode === 'self' && existingSelfReservation) {
+      return;
+    }
     setBookingFor(nextMode);
     setErrors({});
     setLookupMessageByIdx({});
@@ -1125,6 +1176,14 @@ export function ExpeditionModal({
 
     if (!selectedDeparture) {
       setErrors({ general: 'Selecciona una fecha de salida disponible.' });
+      return;
+    }
+
+    if (bookingFor === 'self' && existingSelfReservation) {
+      setBookingFor('other');
+      setErrors({
+        general: `Ya tienes tu cupo reservado para esta salida (${existingSelfReservation.code}). Usa la opción «Para otra persona» para inscribir a un acompañante.`,
+      });
       return;
     }
 
@@ -2041,14 +2100,22 @@ export function ExpeditionModal({
                             type="button"
                             data-testid="booking-for-self"
                             aria-pressed={bookingFor === 'self'}
+                            disabled={Boolean(existingSelfReservation)}
+                            title={
+                              existingSelfReservation
+                                ? `Ya tienes tu cupo reservado en esta salida (${existingSelfReservation.code}). Usa «Para otra persona».`
+                                : undefined
+                            }
                             onClick={() => handleSwitchBookingFor('self')}
                             className={`py-2 px-3 rounded-lg border text-xs font-semibold transition-colors ${
-                              bookingFor === 'self'
+                              existingSelfReservation
+                                ? 'border-[#F3EFE6]/10 bg-[#121715]/60 text-[#6F7A74] opacity-55 cursor-not-allowed'
+                                : bookingFor === 'self'
                                 ? 'border-[#D99B26] bg-[#D99B26]/15 text-[#EAB344]'
                                 : 'border-[#F3EFE6]/15 bg-[#121715] text-[#9AA59F] hover:text-[#F3EFE6]'
                             }`}
                           >
-                            Para mí
+                            {existingSelfReservation ? 'Para mí (ya inscrito)' : 'Para mí'}
                           </button>
                           <button
                             type="button"
@@ -2064,6 +2131,23 @@ export function ExpeditionModal({
                             Para otra persona
                           </button>
                         </div>
+                        {existingSelfReservation && (
+                          <div
+                            role="note"
+                            data-testid="self-booking-locked-notice"
+                            className="rounded-lg border border-[#D99B26]/40 bg-[#D99B26]/10 px-3 py-2 text-[11px] text-[#EAB344] leading-relaxed flex items-start gap-2"
+                          >
+                            <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                            <span>
+                              Ya tienes tu entrada reservada para esta salida (
+                              <strong className="font-mono text-[#F3EFE6]">
+                                {existingSelfReservation.code}
+                              </strong>
+                              ). No puedes volver a comprar con tus mismos datos; usa el botón{' '}
+                              <strong>«Para otra persona»</strong> para inscribir a un acompañante.
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {/* First-trip welcome bonus status banner */}
@@ -2094,6 +2178,11 @@ export function ExpeditionModal({
                                   : 'Descuento exclusivo aplicado automáticamente a tu cupo principal en tu primera salida con la tribu.'}
                               </p>
                             </div>
+                          ) : existingSelfReservation ? (
+                            <p className="text-[11px] text-[#EAB344] leading-relaxed">
+                              Tienes un bono de primer viaje, pero solo aplica a tu cupo principal y
+                              ya estás inscrito en esta salida.
+                            </p>
                           ) : (
                             <p className="text-[11px] text-[#EAB344] leading-relaxed">
                               Tienes un bono activo del{' '}
@@ -3845,6 +3934,7 @@ export function ExpeditionModal({
                             <button
                               type="submit"
                               data-testid="confirm-reservation-submit"
+                              data-cursor-fx="fire"
                               disabled={submitting || receiptUploading}
                               className="w-full py-3 px-4 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-sm font-semibold hover:bg-[#EAB344] disabled:opacity-60 transition-colors"
                             >

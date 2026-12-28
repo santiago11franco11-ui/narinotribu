@@ -969,6 +969,7 @@ export function CartDrawer({
                   <button
                     type="submit"
                     form="checkout-form"
+                    data-cursor-fx="fire"
                     disabled={submitting || receiptUploading}
                     className="flex-1 py-3 px-4 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-sm font-semibold hover:bg-[#EAB344] disabled:opacity-60 transition-colors"
                   >

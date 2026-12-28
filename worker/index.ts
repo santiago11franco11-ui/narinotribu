@@ -59,6 +59,7 @@ import {
   calculateCartTotals,
   calculatePrivateGuidePricing,
   calculateReservationPricing,
+  findDuplicateTravelerDocumentsInDeparture,
   formatDateISOToSpanishLabel,
   getExpeditionDepartures,
   isSafeMediaUrl,
@@ -1875,6 +1876,47 @@ export default {
           ? (body.travelers as NonNullable<Reservation['travelers']>)
           : [];
         const spots = Math.max(1, Number(body.spots) || travelers.length || 1);
+        const bookingFor: 'self' | 'other' = body.bookingFor === 'other' ? 'other' : 'self';
+        if (bookingFor === 'self') {
+          const existingSelf = db.reservations.find((r) => {
+            if (r.status === 'Cancelada' || r.expeditionId !== exp.id) return false;
+            if (r.bookingFor === 'other') return false;
+            const sameDep =
+              (dep?.id && r.departureId && r.departureId === dep.id) ||
+              (dep?.dateISO && r.departureDateISO && r.departureDateISO === dep.dateISO) ||
+              (!dep?.id && !dep?.dateISO);
+            if (!sameDep) return false;
+            return (
+              r.userId === session.user!.id ||
+              r.email.toLowerCase() === session.user!.email.toLowerCase()
+            );
+          });
+          if (existingSelf) {
+            return fail(
+              `Ya tienes tu cupo reservado para esta salida (${existingSelf.code}). Usa la opción «Para otra persona» para inscribir a un acompañante.`,
+              409
+            );
+          }
+        }
+        const departureDuplicates = findDuplicateTravelerDocumentsInDeparture(
+          travelers,
+          db.reservations,
+          exp.id,
+          dep?.id,
+          dep?.dateISO
+        );
+        if (departureDuplicates.length > 0) {
+          const dupErrors: Record<string, string> = {};
+          for (const m of departureDuplicates) {
+            dupErrors[`traveler_${m.index}_documentId`] =
+              `Este documento ya está inscrito en esta fecha de salida (${m.existingReservationCode}). No se permiten registros repetidos en el mismo evento.`;
+          }
+          return fail(
+            'Uno o más participantes ya están inscritos en esta fecha de salida. Usa «Para otra persona» para inscribir a un acompañante.',
+            409,
+            dupErrors
+          );
+        }
         const pricing = calculateReservationPricing(exp.priceCOP, spots, {
           travelers,
           tiers: exp.groupDiscountTiers,
@@ -1931,7 +1973,7 @@ export default {
           userId: session.user.id,
           bookedByName: session.user.fullName,
           bookedByEmail: session.user.email,
-          bookingFor: body.bookingFor === 'other' ? 'other' : 'self',
+          bookingFor,
           fullName: travelers[0]?.fullName || session.user.fullName,
           email: (travelers[0]?.email || session.user.email).toLowerCase(),
           documentId: travelers[0]?.documentId || session.user.documentId || '',
@@ -2224,15 +2266,31 @@ export default {
             : [],
           companionGuides: [],
         });
+        const guidePaymentChannel = normalizePaymentChannel(body.paymentChannel);
+        if (!guidePaymentChannel) {
+          return fail(
+            'Selecciona primero Nequi, Llave o Daviplata antes de contratar al líder de expedición.',
+            400,
+            { paymentChannel: 'Selecciona un medio de pago válido.' }
+          );
+        }
         const receiptUrlRaw = String(
           body.paymentReceiptUrl || body.paymentReceiptCloudUrl || ''
         ).trim();
-        let receiptUrl: string | undefined;
-        if (receiptUrlRaw) {
-          const check = validateReservationPaymentReceipt({ url: receiptUrlRaw, kind: 'image' });
-          if (!check.ok) return fail(check.error || 'Comprobante inválido.', 400);
-          receiptUrl = check.normalizedUrl;
+        if (!receiptUrlRaw) {
+          return fail(
+            'Debes subir el comprobante de pago verificado antes de confirmar la contratación del líder de expedición.',
+            400,
+            { paymentReceipt: 'Sube el comprobante de pago antes de continuar.' }
+          );
         }
+        const check = validateReservationPaymentReceipt({ url: receiptUrlRaw, kind: 'image' });
+        if (!check.ok || !check.normalizedUrl) {
+          return fail(check.error || 'Comprobante inválido.', 400, {
+            paymentReceipt: check.error || 'Comprobante inválido.',
+          });
+        }
+        const receiptUrl = check.normalizedUrl;
         const cachedMeta = receiptUrl ? validatedReceiptByUrl.get(receiptUrl) : undefined;
         const receiptReference =
           String(body.receiptReference || cachedMeta?.referenceNumber || '').trim() || undefined;
@@ -2295,12 +2353,10 @@ export default {
           paymentReference: PRIVATE_GUIDE_VIATICOS_NOTICE,
           paymentReceiptUrl: receiptUrl,
           paymentReceiptCloudUrl: receiptUrl,
-          paymentReceiptKind: receiptUrl ? 'image' : undefined,
-          paymentReceiptName: receiptUrl
-            ? String(body.paymentReceiptName || 'Comprobante de pago').slice(0, 80)
-            : undefined,
-          paymentReceiptUploadedAt: receiptUrl ? nowIso : undefined,
-          paymentChannel: normalizePaymentChannel(body.paymentChannel) || undefined,
+          paymentReceiptKind: 'image',
+          paymentReceiptName: String(body.paymentReceiptName || 'Comprobante de pago').slice(0, 80),
+          paymentReceiptUploadedAt: nowIso,
+          paymentChannel: guidePaymentChannel,
           receiptReference,
           receiptHash,
           receiptValidation: cachedMeta?.validation,

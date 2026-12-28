@@ -56,13 +56,14 @@ import {
   uploadReceiptToCloudMedia,
 } from './cloudStore';
 import { handleStaticCloudExtraRequest } from './cloudFallbackExtras';
-import { EXPECTED_PAYMENT_PHONE } from './receiptValidation';
+import { EXPECTED_PAYMENT_PHONE, normalizePaymentChannel } from './receiptValidation';
 import { isCloudMediaRef, isCloudReceiptRef, sanitizeDocId } from './cloudSyncHelpers';
 import {
   appendConsentVersionHistory,
   calculateCartTotals,
   calculatePrivateGuidePricing,
   calculateReservationPricing,
+  findDuplicateTravelerDocumentsInDeparture,
   formatDateISOToSpanishLabel,
   getExpeditionDepartures,
   isValidPrivateGuideRouteType,
@@ -611,6 +612,45 @@ export async function handleStaticCloudRequest(
       ? (body.travelers as NonNullable<Reservation['travelers']>)
       : [];
     const spots = Math.max(1, Number(body.spots) || travelers.length || 1);
+    const bookingFor: 'self' | 'other' = body.bookingFor === 'other' ? 'other' : 'self';
+    const opRes = await loadOperationalCloudState({ isAdmin: false, uid: auth.currentUser.uid });
+    if (bookingFor === 'self') {
+      const existingSelf = opRes.reservations.find((r) => {
+        if (r.status === 'Cancelada' || r.expeditionId !== exp.id) return false;
+        if (r.bookingFor === 'other') return false;
+        const sameDep =
+          (dep?.id && r.departureId && r.departureId === dep.id) ||
+          (dep?.dateISO && r.departureDateISO && r.departureDateISO === dep.dateISO) ||
+          (!dep?.id && !dep?.dateISO);
+        if (!sameDep) return false;
+        return r.userId === user.id || r.email.toLowerCase() === user.email.toLowerCase();
+      });
+      if (existingSelf) {
+        return fail(
+          `Ya tienes tu cupo reservado para esta salida (${existingSelf.code}). Usa la opción «Para otra persona» para inscribir a un acompañante.`,
+          409
+        );
+      }
+    }
+    const departureDuplicates = findDuplicateTravelerDocumentsInDeparture(
+      travelers,
+      opRes.reservations,
+      exp.id,
+      dep?.id,
+      dep?.dateISO
+    );
+    if (departureDuplicates.length > 0) {
+      const dupErrors: Record<string, string> = {};
+      for (const m of departureDuplicates) {
+        dupErrors[`traveler_${m.index}_documentId`] =
+          `Este documento ya está inscrito en esta fecha de salida (${m.existingReservationCode}). No se permiten registros repetidos en el mismo evento.`;
+      }
+      return fail(
+        'Uno o más participantes ya están inscritos en esta fecha de salida. Usa «Para otra persona» para inscribir a un acompañante.',
+        409,
+        dupErrors
+      );
+    }
     const pricing = calculateReservationPricing(exp.priceCOP, spots, {
       travelers,
       tiers: exp.groupDiscountTiers,
@@ -657,7 +697,7 @@ export async function handleStaticCloudRequest(
       firebaseUid: auth.currentUser.uid,
       bookedByName: user.fullName,
       bookedByEmail: user.email,
-      bookingFor: body.bookingFor === 'other' ? 'other' : 'self',
+      bookingFor,
       fullName: String(body.fullName || user.fullName),
       email: String(body.email || user.email).toLowerCase(),
       documentId: String(body.documentId || user.documentId || ''),
@@ -745,7 +785,34 @@ export async function handleStaticCloudRequest(
       pricing.companions.length > 0
         ? ` + ${pricing.companions.map((c) => c.guideName).join(', ')}`
         : '';
-    const receiptUrl = typeof body.paymentReceiptUrl === 'string' ? body.paymentReceiptUrl : undefined;
+    const guidePaymentChannel = normalizePaymentChannel(body.paymentChannel);
+    if (!guidePaymentChannel) {
+      return fail(
+        'Selecciona primero Nequi, Llave o Daviplata antes de contratar al líder de expedición.',
+        400,
+        { paymentChannel: 'Selecciona un medio de pago válido.' }
+      );
+    }
+    const rawGuideReceiptUrl = String(
+      body.paymentReceiptUrl || body.paymentReceiptCloudUrl || ''
+    ).trim();
+    const guideReceiptCheck = validateReservationPaymentReceipt({
+      url: rawGuideReceiptUrl,
+      kind: typeof body.paymentReceiptKind === 'string' ? body.paymentReceiptKind : 'image',
+    });
+    if (!guideReceiptCheck.ok || !guideReceiptCheck.normalizedUrl) {
+      return fail(
+        guideReceiptCheck.error ||
+          'Debes subir el comprobante de pago verificado antes de confirmar la contratación del líder de expedición.',
+        400,
+        {
+          paymentReceipt:
+            guideReceiptCheck.error || 'Sube un comprobante de pago válido antes de continuar.',
+        }
+      );
+    }
+    const receiptUrl = guideReceiptCheck.normalizedUrl;
+    const nowIso = new Date().toISOString();
     const reservation: Reservation = {
       id: makeShortId('res'),
       code: makePassCode('NT-GUIA'),
@@ -779,13 +846,23 @@ export async function handleStaticCloudRequest(
       discountPercent: 0,
       discountAmountCOP: 0,
       totalCOP: pricing.totalCOP,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
       status: 'Pendiente de pago',
       paymentStatus: 'Pendiente',
       paymentReference: PRIVATE_GUIDE_VIATICOS_NOTICE,
       paymentReceiptUrl: receiptUrl,
       paymentReceiptCloudUrl: receiptUrl,
-      paymentChannel: body.paymentChannel as Reservation['paymentChannel'],
+      paymentReceiptKind: 'image',
+      paymentReceiptName:
+        String(body.paymentReceiptName || '').trim().slice(0, 80) || 'Comprobante de pago',
+      paymentReceiptUploadedAt: nowIso,
+      paymentChannel: guidePaymentChannel,
+      ...(typeof body.receiptReference === 'string' && body.receiptReference.trim()
+        ? { receiptReference: body.receiptReference.trim() }
+        : {}),
+      ...(typeof body.receiptHash === 'string' && body.receiptHash.trim()
+        ? { receiptHash: body.receiptHash.trim() }
+        : {}),
       bookingCategory: 'private-guide',
       guideId: guide.id,
       guideName: guide.name,

@@ -3427,6 +3427,27 @@ async function startServer() {
       });
     }
 
+    if (normalizedBookingFor === 'self') {
+      const existingSelf = db.reservations.find((r) => {
+        if (r.status === 'Cancelada' || r.expeditionId !== expedition.id) return false;
+        if (r.bookingFor === 'other') return false;
+        const sameDep =
+          (targetDeparture.id && r.departureId && r.departureId === targetDeparture.id) ||
+          (targetDeparture.dateISO && r.departureDateISO && r.departureDateISO === targetDeparture.dateISO) ||
+          (!targetDeparture.id && !targetDeparture.dateISO);
+        if (!sameDep) return false;
+        return (
+          r.userId === sessionUser.id ||
+          r.email.toLowerCase() === sessionUser.email.toLowerCase()
+        );
+      });
+      if (existingSelf) {
+        return res.status(409).json({
+          message: `Ya tienes tu cupo reservado para esta salida (${existingSelf.code}). Usa la opción «Para otra persona» para inscribir a un acompañante.`,
+        });
+      }
+    }
+
     const departureDuplicates = findDuplicateTravelerDocumentsInDeparture(
       normalizedTravelers,
       db.reservations,
@@ -4135,6 +4156,18 @@ async function startServer() {
       companionGuides,
     });
     const guidePaymentChannel = normalizePaymentChannel(b.paymentChannel);
+    if (!guidePaymentChannel) {
+      return res.status(400).json({
+        message: 'Selecciona primero Nequi, Llave o Daviplata antes de contratar al líder de expedición.',
+        errors: { paymentChannel: 'Selecciona un medio de pago válido.' },
+      });
+    }
+    if (!cleanReceiptUrl) {
+      return res.status(400).json({
+        message: 'Debes subir el comprobante de pago verificado antes de confirmar la contratación del líder de expedición.',
+        errors: { paymentReceipt: 'Sube el comprobante de pago antes de continuar.' },
+      });
+    }
     let guideReceiptValidation: ReceiptValidationSummary | undefined;
     if (cleanReceiptUrl && cleanReceiptKind === 'image') {
       const localGuideImage = readLocalReceiptImage(cleanReceiptUrl);

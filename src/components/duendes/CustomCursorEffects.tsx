@@ -32,6 +32,13 @@ const CANCEL_FIRE_TEXT_RE =
 function classifyClickBurst(target: Element): BurstKind | null {
   const interactive = target.closest(INTERACTIVE_SELECTOR);
   if (!interactive) return null;
+  if (
+    interactive.getAttribute('aria-disabled') === 'true' ||
+    (interactive instanceof HTMLButtonElement && interactive.disabled) ||
+    (interactive instanceof HTMLInputElement && interactive.disabled)
+  ) {
+    return null;
+  }
 
   if (target.closest(CANCEL_FIRE_SELECTOR)) return 'fire';
   const btn = target.closest('button, a, [role="button"]');

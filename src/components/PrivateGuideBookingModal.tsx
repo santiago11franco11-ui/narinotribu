@@ -51,6 +51,7 @@ import {
   PRIVATE_GUIDE_VIATICOS_NOTICE,
   validateMediaFileMeta,
   validatePrivateGuideBookingInput,
+  validateReservationPaymentReceipt,
 } from '../utils/tribuLogic';
 import type {
   Guide,
@@ -328,8 +329,45 @@ export function PrivateGuideBookingModal({
       phone,
       viaticosAccepted,
     });
-    if (!validation.valid) {
-      setErrors(validation.errors);
+    const receiptCheck = validateReservationPaymentReceipt({
+      url: receiptUrl || receiptCloudUrl,
+      kind: receiptKind,
+    });
+    const receiptMatchesTotal = Boolean(
+      receiptValidation?.ok &&
+        Math.round(receiptValidation.expectedTotalCOP) === Math.round(pricing.totalCOP)
+    );
+    if (
+      !validation.valid ||
+      !paymentChannel ||
+      !receiptCheck.ok ||
+      !receiptMatchesTotal
+    ) {
+      const mergedErrors: Record<string, string> = { ...validation.errors };
+      if (!paymentChannel) {
+        mergedErrors.paymentChannel =
+          'Selecciona primero Nequi, Llave o Daviplata antes de contratar.';
+      }
+      if (!receiptCheck.ok) {
+        mergedErrors.paymentReceipt =
+          'Debes subir el comprobante de pago verificado para contratar al líder de expedición.';
+      } else if (receiptValidation?.ok && !receiptMatchesTotal) {
+        mergedErrors.paymentReceipt =
+          'El valor total de la contratación cambió. Vuelve a subir y verificar el comprobante para el nuevo total.';
+      } else if (!receiptValidation?.ok) {
+        mergedErrors.paymentReceipt =
+          receiptValidation?.reasons[0] ||
+          'El comprobante no ha sido verificado. Sube una captura real de pago al 3162270717.';
+      }
+      setErrors(mergedErrors);
+      setSubmitError(
+        !validation.valid
+          ? 'Revisa los campos marcados antes de confirmar la contratación.'
+          : !paymentChannel
+          ? 'Selecciona si realizaste el pago por Nequi, Llave o Daviplata.'
+          : mergedErrors.paymentReceipt ||
+            'Sube un comprobante de pago válido antes de contratar al líder de expedición.'
+      );
       return;
     }
     setErrors({});
@@ -351,15 +389,20 @@ export function PrivateGuideBookingModal({
         ...(guide.allowCompanion && selectedCompanionIds.length > 0
           ? { companionGuideIds: selectedCompanionIds }
           : {}),
-        ...(receiptUrl
-          ? {
-              paymentReceiptUrl: receiptUrl,
-              paymentReceiptCloudUrl:
-                receiptCloudUrl || (isCloudReceiptRef(receiptUrl) ? receiptUrl : undefined),
-              paymentReceiptKind: receiptKind,
-              paymentReceiptName: receiptName,
-              ...(paymentChannel ? { paymentChannel } : {}),
-            }
+        paymentReceiptUrl: receiptCheck.normalizedUrl,
+        paymentReceiptCloudUrl:
+          receiptCloudUrl ||
+          (isCloudReceiptRef(receiptCheck.normalizedUrl)
+            ? receiptCheck.normalizedUrl
+            : undefined),
+        paymentReceiptKind: receiptKind,
+        paymentReceiptName: receiptName || 'Comprobante de pago',
+        paymentChannel,
+        ...(receiptValidation?.referenceNumber
+          ? { receiptReference: receiptValidation.referenceNumber }
+          : {}),
+        ...(receiptValidation?.receiptHash
+          ? { receiptHash: receiptValidation.receiptHash }
           : {}),
       });
       if (canWriteToCloud()) {
@@ -1095,11 +1138,16 @@ export function PrivateGuideBookingModal({
                     </div>
                   </div>
 
-                  {/* Optional Receipt Upload */}
+                  {/* Mandatory Receipt Upload */}
                   {(() => {
                     const guidePolicy = getPaymentPolicyForTotal(pricing.totalCOP);
+                    const receiptMatchesTotal = Boolean(
+                      receiptValidation?.ok &&
+                        Math.round(receiptValidation.expectedTotalCOP) ===
+                          Math.round(pricing.totalCOP)
+                    );
                     return (
-                      <div className="rounded-lg border border-[#F3EFE6]/15 bg-[#0B0E0D] p-4 space-y-3">
+                      <div className="rounded-lg border border-[#D99B26]/40 bg-[#0B0E0D] p-4 space-y-3">
                         <div className="space-y-1.5 border-b border-[#F3EFE6]/12 pb-3">
                           <p className="text-sm sm:text-base font-semibold text-white leading-snug">
                             Transferencias al{' '}
@@ -1125,6 +1173,13 @@ export function PrivateGuideBookingModal({
                                 onClick={() => {
                                   setPaymentChannel(opt.id);
                                   setSubmitError('');
+                                  if (errors.paymentChannel) {
+                                    setErrors((prev) => {
+                                      const next = { ...prev };
+                                      delete next.paymentChannel;
+                                      return next;
+                                    });
+                                  }
                                 }}
                                 className={`rounded-lg border px-2 py-2 text-center text-xs font-bold transition-colors ${
                                   active
@@ -1137,10 +1192,15 @@ export function PrivateGuideBookingModal({
                             );
                           })}
                         </div>
+                        {errors.paymentChannel && (
+                          <p role="alert" className="text-[11px] text-red-300">
+                            {errors.paymentChannel}
+                          </p>
+                        )}
 
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs font-medium text-[#F3EFE6]">
-                            Comprobante de pago
+                            Comprobante de pago <span className="text-[#EAB344]">* obligatorio</span>
                           </p>
                           <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D99B26]/50 bg-[#121715] text-xs font-semibold text-[#EAB344] hover:bg-[#D99B26] hover:text-[#0B0E0D] cursor-pointer transition-colors">
                             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1215,6 +1275,17 @@ export function PrivateGuideBookingModal({
                               Quitar
                             </button>
                           </div>
+                        )}
+                        {receiptUrl && receiptValidation?.ok && !receiptMatchesTotal && (
+                          <p role="alert" className="text-[11px] text-[#EAB344]">
+                            El total de la contratación cambió. Vuelve a subir el comprobante para
+                            verificarlo con el nuevo valor ({formatCOP(pricing.totalCOP)}).
+                          </p>
+                        )}
+                        {errors.paymentReceipt && (
+                          <p role="alert" className="text-[11px] text-red-300">
+                            {errors.paymentReceipt}
+                          </p>
                         )}
                       </div>
                     );
@@ -1305,6 +1376,7 @@ export function PrivateGuideBookingModal({
                   <button
                     type="submit"
                     data-testid="private-guide-submit"
+                    data-cursor-fx="fire"
                     disabled={submitting || uploadingReceipt}
                     className="px-5 py-3 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-xs sm:text-sm font-semibold hover:bg-[#EAB344] disabled:opacity-60 transition-colors"
                   >

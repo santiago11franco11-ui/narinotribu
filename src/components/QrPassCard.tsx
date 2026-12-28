@@ -822,6 +822,7 @@ export function QrPassCard({
                   />
                   <button
                     type="button"
+                    data-cursor-fx="fire"
                     disabled={uploadingReceipt}
                     onClick={() => fileInputRef.current?.click()}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#D99B26]/15 border border-[#D99B26]/45 text-[11px] font-semibold text-[#EAB344] hover:bg-[#D99B26]/25 disabled:opacity-60"
@@ -957,6 +958,7 @@ export function QrPassCard({
                     <button
                       type="button"
                       data-testid={`qr-additional-payment-btn-${reservation.id}`}
+                      data-cursor-fx="fire"
                       disabled={uploadingAdditional}
                       onClick={() => additionalFileInputRef.current?.click()}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-xs font-bold hover:bg-[#EAB344] disabled:opacity-60 transition-colors"

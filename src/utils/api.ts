@@ -443,6 +443,8 @@ export const tribuApi = {
     paymentReceiptKind?: 'image' | 'video';
     paymentReceiptName?: string;
     paymentChannel?: PaymentChannel;
+    receiptReference?: string;
+    receiptHash?: string;
   }) =>
     request<{ reservation: Reservation; emailNotification?: ReservationEmailRecord }>(
       '/api/guide-bookings',

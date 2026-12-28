@@ -1040,6 +1040,7 @@ export function TerritorioPage({ user, territory }: TerritorioPageProps) {
 
               <button
                 type="submit"
+                data-cursor-fx="fire"
                 disabled={submitting || uploadingPhotos}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-sm font-semibold hover:bg-[#EAB344] disabled:opacity-60 transition-colors"
               >
