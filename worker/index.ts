@@ -767,6 +767,89 @@ function findDuplicateReceiptHash(params: {
   return null;
 }
 
+function extractInteractionsOutputText(data: unknown): string {
+  if (!data || typeof data !== 'object') return '';
+  const obj = data as {
+    output_text?: unknown;
+    outputs?: Array<{ type?: string; text?: string }>;
+    steps?: Array<{
+      type?: string;
+      text?: string;
+      content?: Array<{ type?: string; text?: string }>;
+    }>;
+  };
+  if (typeof obj.output_text === 'string' && obj.output_text.trim()) {
+    return obj.output_text.trim();
+  }
+  if (Array.isArray(obj.outputs)) {
+    const joined = obj.outputs
+      .filter((item) => item && typeof item.text === 'string')
+      .map((item) => String(item.text))
+      .join('')
+      .trim();
+    if (joined) return joined;
+  }
+  if (Array.isArray(obj.steps)) {
+    const chunks: string[] = [];
+    for (const step of obj.steps) {
+      if (!step || step.type === 'thought') continue;
+      if (typeof step.text === 'string' && step.text.trim()) {
+        chunks.push(step.text);
+      } else if (Array.isArray(step.content)) {
+        for (const block of step.content) {
+          if (block && block.type === 'text' && typeof block.text === 'string') {
+            chunks.push(block.text);
+          }
+        }
+      }
+    }
+    const joined = chunks.join('').trim();
+    if (joined) return joined;
+  }
+  return '';
+}
+
+function parseReceiptJsonPayload(rawText: string): Partial<{
+  ok: boolean;
+  val: number;
+  tel: string;
+  nom: string;
+  plat: string;
+  ref: string;
+  err: string;
+}> | null {
+  const cleaned = rawText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  if (!cleaned) return null;
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+async function readGeminiErrorSummary(res: Response): Promise<string> {
+  try {
+    const data = (await res.json()) as { error?: { message?: string; status?: string } };
+    const msg = String(data?.error?.message || '').replace(/\s+/g, ' ').trim();
+    if (msg) return `Gemini HTTP ${res.status}: ${msg.slice(0, 140)}`;
+  } catch {
+    // Ignore non-JSON error body
+  }
+  return `Gemini HTTP ${res.status}`;
+}
+
 async function inspectReceiptImageWithGeminiRest(params: {
   env: WorkerEnv;
   cleanBase64: string;
@@ -777,7 +860,9 @@ async function inspectReceiptImageWithGeminiRest(params: {
   | { ok: true; validation: ReceiptValidationSummary }
   | { ok: false; status: number; message: string }
 > {
-  const apiKey = String(params.env.GEMINI_API_KEY || '').trim();
+  const apiKey = String(params.env.GEMINI_API_KEY || '')
+    .trim()
+    .replace(/^["']+|["']+$/g, '');
   if (!apiKey) {
     return {
       ok: false,
@@ -795,7 +880,12 @@ async function inspectReceiptImageWithGeminiRest(params: {
     'ref (PRIORIZA número de aprobación, comprobante No., referencia, referencia interna, número de comprobante, No. de autorización, ID de transacción o CUS; tal como aparece sin palabras extra). ' +
     'Responde SOLO un objeto JSON con claves: ok (boolean), val (integer), tel (string), nom (string), plat (string), ref (string), err (string).';
 
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  const models = ['gemini-3.5-flash-lite', 'gemini-helium'];
+  const attempts: Array<{ mode: 'interactions' | 'generateContent'; model: string }> = [
+    ...models.map((model) => ({ mode: 'interactions' as const, model })),
+    ...models.map((model) => ({ mode: 'generateContent' as const, model })),
+  ];
+
   let parsed: Partial<{
     ok: boolean;
     val: number;
@@ -806,48 +896,91 @@ async function inspectReceiptImageWithGeminiRest(params: {
     err: string;
   }> | null = null;
   let lastErrorMsg = '';
+  let lastHttpStatus = 0;
 
-  for (const model of models) {
+  for (const attempt of attempts) {
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const isInteractions = attempt.mode === 'interactions';
+      const endpoint = isInteractions
+        ? 'https://generativelanguage.googleapis.com/v1beta/interactions'
+        : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(attempt.model)}:generateContent`;
+
+      const payload = isInteractions
+        ? {
+            model: attempt.model,
+            store: false,
+            input: [
+              { type: 'image', mime_type: params.mimeType, data: params.cleanBase64 },
+              { type: 'text', text: prompt },
+            ],
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+            },
+          }
+        : {
+            contents: [
+              {
+                parts: [
+                  { inlineData: { mimeType: params.mimeType, data: params.cleanBase64 } },
+                  { text: prompt },
+                ],
+              },
+            ],
+            generationConfig: {
+              responseMimeType: 'application/json',
+            },
+          };
+
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { inline_data: { mime_type: params.mimeType, data: params.cleanBase64 } },
-                { text: prompt },
-              ],
-            },
-          ],
-          generationConfig: {
-            response_mime_type: 'application/json',
-            temperature: 0,
-          },
-        }),
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(18_000),
       });
+
       if (!res.ok) {
-        lastErrorMsg = `Gemini HTTP ${res.status}`;
+        lastHttpStatus = res.status;
+        lastErrorMsg = await readGeminiErrorSummary(res);
+        // Invalid or unauthorized API key won't succeed on another model/endpoint
+        if (
+          res.status === 401 ||
+          res.status === 403 ||
+          (res.status === 400 && /api[_ ]?key/i.test(lastErrorMsg))
+        ) {
+          return {
+            ok: false,
+            status: 503,
+            message:
+              'La clave GEMINI_API_KEY configurada en Cloudflare Worker no es válida o no tiene permisos. Revísala en Configuración → Variables y secretos.',
+          };
+        }
         continue;
       }
+
       const data = (await res.json()) as {
         candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       };
-      const rawText = String(
-        data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || ''
-      ).trim();
+      const rawText = isInteractions
+        ? extractInteractionsOutputText(data)
+        : String(
+            data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || ''
+          ).trim();
+
       if (!rawText) {
-        lastErrorMsg = 'Respuesta vacía de verificación';
+        lastErrorMsg = `Respuesta vacía de verificación (${attempt.model})`;
         continue;
       }
-      const cleaned = rawText
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/\s*```$/i, '')
-        .trim();
-      parsed = JSON.parse(cleaned);
+
+      const candidate = parseReceiptJsonPayload(rawText);
+      if (!candidate) {
+        lastErrorMsg = `No se pudo interpretar la respuesta (${attempt.model})`;
+        continue;
+      }
+      parsed = candidate;
       break;
     } catch (err) {
       lastErrorMsg = err instanceof Error ? err.message : 'Error consultando verificación';
@@ -855,6 +988,14 @@ async function inspectReceiptImageWithGeminiRest(params: {
   }
 
   if (!parsed) {
+    if (lastHttpStatus === 429) {
+      return {
+        ok: false,
+        status: 429,
+        message:
+          'El servicio automático de verificación alcanzó temporalmente su límite de solicitudes. Espera un momento e intenta nuevamente.',
+      };
+    }
     return {
       ok: false,
       status: 503,
