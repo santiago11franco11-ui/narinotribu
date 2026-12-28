@@ -52,6 +52,7 @@ import {
   applyRetentionPolicyToState,
   buildLedgerEntryFromOrder,
   buildLedgerEntryFromReservation,
+  pruneInactiveUsers,
   upsertAccountingLedgerEntry,
 } from '../src/utils/retentionPolicy.ts';
 import {
@@ -819,6 +820,21 @@ async function runStorageRetentionCleanup(
     const removedSet = new Set(result.urlsToDelete);
     db.mediaLibrary = db.mediaLibrary.filter((m) => !removedSet.has(m.url));
   }
+
+  const protectedAdminEmails = [
+    ...(db.adminEmails || []),
+    ...(db.adminAccounts || []).filter((a) => a.active !== false).map((a) => a.email),
+  ];
+  const userPrune = pruneInactiveUsers({
+    users: db.users,
+    reservations: db.reservations,
+    orders: db.orders,
+    protectedAdminEmails,
+    nowMs,
+  });
+  db.users = userPrune.users;
+  result.summary.removedInactiveUsersCount = userPrune.removedUsers.length;
+
   db.lastRetentionCleanupAt = result.summary.ranAt;
   await saveState(env, db);
   return result.summary;
@@ -1407,6 +1423,14 @@ export default {
 
       // Bootstrap
       if (path === '/api/bootstrap' && method === 'GET') {
+        if (session.user) {
+          const prevMs = session.user.lastActiveAt ? Date.parse(session.user.lastActiveAt) : 0;
+          if (!prevMs || Date.now() - prevMs >= 12 * 60 * 60 * 1000) {
+            session.user.lastActiveAt = new Date().toISOString();
+            const bgSave = saveState(env, db).catch(() => {});
+            if (ctx?.waitUntil) ctx.waitUntil(bgSave);
+          }
+        }
         db.expeditions.forEach((exp) => syncExpeditionSummaryFromDepartures(exp));
         const userReservations = session.user
           ? db.reservations.filter(
@@ -1477,6 +1501,10 @@ export default {
           return fail('Tu cuenta se encuentra bloqueada por el equipo administrador.', 403);
         }
 
+        const nowIso = new Date().toISOString();
+        user.lastLoginAt = nowIso;
+        user.lastActiveAt = nowIso;
+
         const adminAcct = findActiveAdmin(db, email);
         if (adminAcct) {
           user.role = 'admin';
@@ -1536,12 +1564,15 @@ export default {
           return fail('Ya existe una cuenta registrada con este correo.', 409);
         }
         const hashed = await hashPassword(password);
+        const regNowIso = new Date().toISOString();
         const newUser: StoredUser = {
           id: makeShortId('user'),
           fullName,
           email,
           city,
-          joinedAt: new Date().toISOString(),
+          joinedAt: regNowIso,
+          lastLoginAt: regNowIso,
+          lastActiveAt: regNowIso,
           role: 'member',
           authProvider: 'email',
           profileCompleted: false,
@@ -1577,6 +1608,10 @@ export default {
         const okPass = await verifyPassword(password, found.passwordHash, found.passwordSalt);
         if (!okPass) return fail('Correo o contraseña incorrectos.', 401);
         if (found.blocked) return fail('Tu cuenta se encuentra bloqueada.', 403);
+        const loginNowIso = new Date().toISOString();
+        found.lastLoginAt = loginNowIso;
+        found.lastActiveAt = loginNowIso;
+        await saveState(env, db);
         const adminAcct = findActiveAdmin(db, email);
         const token = await signSessionToken(
           {
@@ -1898,8 +1933,17 @@ export default {
             );
           }
         }
+        const docsToCheck = [
+          ...travelers,
+          ...(typeof body.documentId === 'string' && body.documentId.trim()
+            ? [{ documentId: body.documentId.trim(), fullName: String(body.fullName || '') }]
+            : []),
+          ...(bookingFor === 'self' && session.user.documentId
+            ? [{ documentId: session.user.documentId, fullName: session.user.fullName }]
+            : []),
+        ];
         const departureDuplicates = findDuplicateTravelerDocumentsInDeparture(
-          travelers,
+          docsToCheck,
           db.reservations,
           exp.id,
           dep?.id,
@@ -2959,9 +3003,12 @@ export default {
             entry,
             ...db.blockedDocuments.filter((b) => b.documentIdNormalized !== norm),
           ];
+          const blockNowIso = new Date().toISOString();
           for (const u of db.users) {
             if (normalizeBlockedDocumentId(u.documentId || '') === norm) {
               u.blocked = true;
+              u.disabled = true;
+              u.disabledAt = blockNowIso;
             }
           }
           await saveState(env, db);
@@ -2978,6 +3025,9 @@ export default {
           for (const u of db.users) {
             if (normalizeBlockedDocumentId(u.documentId || '') === norm) {
               u.blocked = false;
+              u.disabled = false;
+              u.disabledAt = undefined;
+              u.lastActiveAt = new Date().toISOString();
             }
           }
           await saveState(env, db);

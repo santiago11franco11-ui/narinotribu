@@ -295,6 +295,23 @@ export async function handleStaticCloudExtraRequest(
       return ok({ found: false, profile: null, alreadyRegisteredInEvent: false, ownedByOtherAccount: false });
     }
     if (normalizeDocumentIdKey(user.documentId || '') === normKey) {
+      let alreadyRegisteredInEvent = false;
+      let existingReservationCode: string | undefined;
+      if (expeditionId) {
+        const opSelf = await loadOperationalCloudState({ isAdmin: false, uid: auth.currentUser.uid });
+        const matched = opSelf.reservations.find((r) => {
+          if (r.expeditionId !== expeditionId || r.status === 'Cancelada') return false;
+          if (departureId && r.departureId && r.departureId !== departureId) return false;
+          if (normalizeDocumentIdKey(r.documentId || '') === normKey) return true;
+          return (r.travelers || []).some(
+            (t) => normalizeDocumentIdKey(t.documentId || '') === normKey
+          );
+        });
+        if (matched) {
+          alreadyRegisteredInEvent = true;
+          existingReservationCode = matched.code;
+        }
+      }
       return ok({
         found: true,
         source: 'self',
@@ -317,7 +334,8 @@ export async function handleStaticCloudExtraRequest(
           consentAcceptedAt: user.consentAcceptedAt,
           consentSignatureDataUrl: user.consentSignatureDataUrl,
         },
-        alreadyRegisteredInEvent: false,
+        alreadyRegisteredInEvent,
+        existingReservationCode,
         ownedByOtherAccount: false,
       });
     }

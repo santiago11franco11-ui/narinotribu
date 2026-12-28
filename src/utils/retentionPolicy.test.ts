@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   applyRetentionPolicyToState,
+  INACTIVE_USER_RETENTION_DAYS,
   INVOICE_POST_EVENT_RETENTION_DAYS,
+  pruneInactiveUsers,
   RECEIPT_RETENTION_DAYS,
 } from './retentionPolicy.ts';
 import { findDuplicateReceiptReference } from './receiptValidation.ts';
-import type { Order, Reservation } from '../types/tribu.ts';
+import type { MemberUser, Order, Reservation } from '../types/tribu.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -177,4 +179,102 @@ test('archives and removes invoices 15 days after event date without losing acco
   assert.ok(dupOrderRef);
   assert.equal(dupOrderRef.invoiceNumber, 'FACT-NT-PED-001');
   assert.equal(dupOrderRef.source, 'tienda');
+});
+
+test('prunes users inactive or deactivated for more than 4 months while protecting admins and active travelers', () => {
+  const nowMs = Date.parse('2026-12-28T12:00:00.000Z');
+  const oldIso = new Date(nowMs - (INACTIVE_USER_RETENTION_DAYS + 5) * DAY_MS).toISOString();
+  const recentIso = new Date(nowMs - 30 * DAY_MS).toISOString();
+
+  const users: Array<MemberUser & { blocked?: boolean; disabled?: boolean; disabledAt?: string }> = [
+    {
+      id: 'u_owner',
+      fullName: 'Santiago',
+      email: 'santiago11franco11@gmail.com',
+      city: 'Pasto',
+      joinedAt: oldIso,
+      lastActiveAt: oldIso,
+      role: 'member',
+    },
+    {
+      id: 'u_admin',
+      fullName: 'Staff',
+      email: 'staff@narinotribu.com',
+      city: 'Pasto',
+      joinedAt: oldIso,
+      lastActiveAt: oldIso,
+      role: 'admin',
+    },
+    {
+      id: 'u_inactive',
+      fullName: 'Inactivo',
+      email: 'inactivo@example.com',
+      city: 'Pasto',
+      joinedAt: oldIso,
+      lastActiveAt: oldIso,
+      role: 'member',
+    },
+    {
+      id: 'u_disabled_old',
+      fullName: 'Bloqueado Viejo',
+      email: 'bloqueado@example.com',
+      city: 'Pasto',
+      joinedAt: recentIso,
+      blocked: true,
+      disabledAt: oldIso,
+      role: 'member',
+    },
+    {
+      id: 'u_disabled_recent',
+      fullName: 'Bloqueado Reciente',
+      email: 'bloq2@example.com',
+      city: 'Pasto',
+      joinedAt: oldIso,
+      blocked: true,
+      disabledAt: recentIso,
+      role: 'member',
+    },
+    {
+      id: 'u_recent',
+      fullName: 'Activo',
+      email: 'activo@example.com',
+      city: 'Pasto',
+      joinedAt: oldIso,
+      lastActiveAt: recentIso,
+      role: 'member',
+    },
+    {
+      id: 'u_upcoming',
+      fullName: 'Con Viaje Futuro',
+      email: 'futuro@example.com',
+      city: 'Pasto',
+      joinedAt: oldIso,
+      lastActiveAt: oldIso,
+      role: 'member',
+    },
+  ];
+
+  const upcomingRes = makeReservation({
+    id: 'res_future',
+    userId: 'u_upcoming',
+    email: 'futuro@example.com',
+    departureDateISO: '2027-02-15',
+    status: 'Pagada',
+  });
+
+  const pruned = pruneInactiveUsers({
+    users,
+    reservations: [upcomingRes],
+    orders: [],
+    nowMs,
+  });
+
+  assert.deepEqual(
+    pruned.removedUserIds.sort(),
+    ['u_disabled_old', 'u_inactive'].sort()
+  );
+  assert.deepEqual(
+    pruned.users.map((u) => u.id).sort(),
+    ['u_admin', 'u_disabled_recent', 'u_owner', 'u_recent', 'u_upcoming'].sort()
+  );
 });

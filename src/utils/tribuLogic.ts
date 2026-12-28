@@ -2478,21 +2478,20 @@ export function findDuplicateTravelerDocumentsInDeparture(
     const sameDeparture =
       (departureId && r.departureId && r.departureId === departureId) ||
       (departureDateISO && r.departureDateISO && r.departureDateISO === departureDateISO) ||
-      (!departureId && !departureDateISO);
+      (!departureId && !departureDateISO) ||
+      (!r.departureId && !r.departureDateISO);
     if (!sameDeparture) continue;
 
-    const list = Array.isArray(r.travelers) && r.travelers.length > 0 ? r.travelers : null;
-    if (list) {
-      for (const t of list) {
+    const primaryKey = normalizeDocumentIdKey(r.documentId);
+    if (primaryKey.length >= 5 && !activeDocs.has(primaryKey)) {
+      activeDocs.set(primaryKey, r.code);
+    }
+    if (Array.isArray(r.travelers)) {
+      for (const t of r.travelers) {
         const k = normalizeDocumentIdKey(t.documentId);
         if (k.length >= 5 && !activeDocs.has(k)) {
           activeDocs.set(k, r.code);
         }
-      }
-    } else {
-      const k = normalizeDocumentIdKey(r.documentId);
-      if (k.length >= 5 && !activeDocs.has(k)) {
-        activeDocs.set(k, r.code);
       }
     }
   }

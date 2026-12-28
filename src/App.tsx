@@ -66,6 +66,7 @@ import {
   syncPostsToCloud,
   syncProductsToCloud,
   syncReviewsToCloud,
+  useResolvedMediaUrl,
   type CloudSyncStatus,
 } from './utils/cloudStore';
 import {
@@ -199,6 +200,50 @@ export default function App() {
   useEffect(() => {
     userRef.current = user;
   }, [user]);
+
+  const resolvedBrandLogoUrl = useResolvedMediaUrl(siteConfig.logoUrl);
+
+  useEffect(() => {
+    const DEFAULT_FAVICON_SVG =
+      "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23181F1C' stroke='%23D99B26' stroke-opacity='0.6'/%3E%3Cpath d='M6 22L14 10L19 18L22 14L26 22H6Z' fill='%23D99B26'/%3E%3Ccircle cx='22.5' cy='9.5' r='2.2' fill='%233E9E6E'/%3E%3C/svg%3E";
+
+    const applyFavicon = (href: string, isSvgFallback: boolean) => {
+      const rels = ['icon', 'shortcut icon', 'apple-touch-icon'];
+      for (const rel of rels) {
+        let link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+        if (!link) {
+          link = document.createElement('link');
+          link.rel = rel;
+          document.head.appendChild(link);
+        }
+        link.href = href;
+        if (isSvgFallback) {
+          link.type = 'image/svg+xml';
+        } else {
+          link.removeAttribute('type');
+        }
+      }
+    };
+
+    if (!resolvedBrandLogoUrl) {
+      applyFavicon(DEFAULT_FAVICON_SVG, true);
+      return;
+    }
+
+    let cancelled = false;
+    const probe = new Image();
+    probe.onload = () => {
+      if (!cancelled) applyFavicon(resolvedBrandLogoUrl, false);
+    };
+    probe.onerror = () => {
+      if (!cancelled) applyFavicon(DEFAULT_FAVICON_SVG, true);
+    };
+    probe.src = resolvedBrandLogoUrl;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedBrandLogoUrl]);
 
   const hydrateServerFromCloudIfNeeded = useCallback(async (isAdminUser: boolean) => {
     if (!isAdminUser || hydratedOperationalFromCloudRef.current) return;

@@ -1,13 +1,16 @@
 import type {
   AccountingLedgerEntry,
   BillingCounters,
+  MemberUser,
   Order,
   Reservation,
   RetentionCleanupSummary,
 } from '../types/tribu.ts';
+import { PRIMARY_ADMIN_EMAIL } from './adminPermissions.ts';
 
 export const RECEIPT_RETENTION_DAYS = 7;
 export const INVOICE_POST_EVENT_RETENTION_DAYS = 15;
+export const INACTIVE_USER_RETENTION_DAYS = 120; // ~4 meses
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -344,4 +347,121 @@ export function applyRetentionPolicyToState(params: {
       preservedAccountingRecordsCount: ledger.length,
     },
   };
+}
+
+export interface PrunableUser extends MemberUser {
+  blocked?: boolean;
+  disabled?: boolean;
+  disabledAt?: string;
+}
+
+export function pruneInactiveUsers<T extends PrunableUser>(params: {
+  users: T[];
+  reservations: Reservation[];
+  orders: Order[];
+  protectedAdminEmails?: string[];
+  nowMs?: number;
+}): {
+  users: T[];
+  removedUsers: T[];
+  removedUserIds: string[];
+} {
+  const nowMs = params.nowMs ?? Date.now();
+  const cutoffMs = INACTIVE_USER_RETENTION_DAYS * MS_PER_DAY;
+  const protectedEmails = new Set<string>([PRIMARY_ADMIN_EMAIL.toLowerCase()]);
+  for (const e of params.protectedAdminEmails || []) {
+    const clean = String(e || '').trim().toLowerCase();
+    if (clean) protectedEmails.add(clean);
+  }
+
+  // Precompute latest activity timestamps & active reservations per user ID / email
+  const latestActivityByUserKey = new Map<string, number>();
+  const hasUpcomingActiveRes = new Set<string>();
+
+  const bumpActivity = (key: string, ts: number | null) => {
+    if (!key || ts === null) return;
+    const prev = latestActivityByUserKey.get(key) ?? 0;
+    if (ts > prev) latestActivityByUserKey.set(key, ts);
+  };
+
+  for (const r of params.reservations) {
+    const resMs = parseTimestampMs(r.createdAt);
+    const eventMs = parseTimestampMs(r.departureDateISO);
+    const uidKey = r.userId ? `id:${r.userId}` : '';
+    const emailKey = r.email ? `em:${r.email.trim().toLowerCase()}` : '';
+    const bookedEmailKey = r.bookedByEmail ? `em:${r.bookedByEmail.trim().toLowerCase()}` : '';
+
+    bumpActivity(uidKey, resMs);
+    bumpActivity(emailKey, resMs);
+    bumpActivity(bookedEmailKey, resMs);
+
+    if (r.status !== 'Cancelada' && eventMs !== null && eventMs >= nowMs) {
+      if (uidKey) hasUpcomingActiveRes.add(uidKey);
+      if (emailKey) hasUpcomingActiveRes.add(emailKey);
+      if (bookedEmailKey) hasUpcomingActiveRes.add(bookedEmailKey);
+    }
+  }
+
+  for (const o of params.orders) {
+    const ordMs = parseTimestampMs(o.createdAt);
+    const uidKey = o.userId ? `id:${o.userId}` : '';
+    const emailKey = o.email ? `em:${o.email.trim().toLowerCase()}` : '';
+    bumpActivity(uidKey, ordMs);
+    bumpActivity(emailKey, ordMs);
+  }
+
+  const kept: T[] = [];
+  const removedUsers: T[] = [];
+  const removedUserIds: string[] = [];
+
+  for (const u of params.users) {
+    const email = String(u.email || '').trim().toLowerCase();
+    const isProtectedAdmin =
+      u.role === 'admin' || (Boolean(email) && protectedEmails.has(email));
+    if (isProtectedAdmin) {
+      kept.push(u);
+      continue;
+    }
+
+    const uidKey = `id:${u.id}`;
+    const emailKey = email ? `em:${email}` : '';
+    const isDeactivated = Boolean(u.blocked || u.disabled);
+
+    // Keep active users who have an upcoming non-cancelled reservation
+    if (!isDeactivated && (hasUpcomingActiveRes.has(uidKey) || (emailKey && hasUpcomingActiveRes.has(emailKey)))) {
+      kept.push(u);
+      continue;
+    }
+
+    let lastSeenMs: number | null = null;
+    if (isDeactivated) {
+      lastSeenMs =
+        parseTimestampMs(u.disabledAt) ??
+        parseTimestampMs(u.lastActiveAt) ??
+        parseTimestampMs(u.lastLoginAt) ??
+        parseTimestampMs(u.joinedAt);
+    } else {
+      const candidates: Array<number | null> = [
+        parseTimestampMs(u.lastActiveAt),
+        parseTimestampMs(u.lastLoginAt),
+        latestActivityByUserKey.get(uidKey) ?? null,
+        emailKey ? latestActivityByUserKey.get(emailKey) ?? null : null,
+        parseTimestampMs(u.joinedAt),
+      ];
+      for (const c of candidates) {
+        if (c !== null && (lastSeenMs === null || c > lastSeenMs)) {
+          lastSeenMs = c;
+        }
+      }
+    }
+
+    if (lastSeenMs !== null && nowMs - lastSeenMs >= cutoffMs) {
+      removedUsers.push(u);
+      removedUserIds.push(u.id);
+    } else {
+      kept.push(u);
+    }
+  }
+
+  return { users: kept, removedUsers, removedUserIds };
 }

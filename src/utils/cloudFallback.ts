@@ -632,8 +632,14 @@ export async function handleStaticCloudRequest(
         );
       }
     }
+    const docsToCheck = [
+      ...travelers,
+      ...(typeof body.documentId === 'string' && body.documentId.trim()
+        ? [{ documentId: body.documentId.trim(), fullName: String(body.fullName || '') }]
+        : []),
+    ];
     const departureDuplicates = findDuplicateTravelerDocumentsInDeparture(
-      travelers,
+      docsToCheck,
       opRes.reservations,
       exp.id,
       dep?.id,

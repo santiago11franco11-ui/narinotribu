@@ -6064,6 +6064,11 @@ async function startServer() {
       blockedAt: new Date().toISOString(),
     };
 
+    if (matchedUser) {
+      matchedUser.disabled = true;
+      matchedUser.disabledAt = entry.blockedAt;
+    }
+
     db.blockedDocuments.unshift(entry);
     saveDatabase(db);
     broadcastAdminEvent({

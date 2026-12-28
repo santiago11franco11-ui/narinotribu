@@ -393,6 +393,7 @@ export interface RetentionCleanupSummary {
   purgedPaymentEntryReceiptsCount: number;
   archivedInvoicesCount: number;
   preservedAccountingRecordsCount: number;
+  removedInactiveUsersCount?: number;
 }
 
 export type GuideSpecialty = string;
@@ -666,6 +667,10 @@ export interface MemberUser {
   consentAcceptedAt?: string;
   consentSignatureDataUrl?: string;
   consentVersions?: ConsentVersion[];
+  lastActiveAt?: string;
+  lastLoginAt?: string;
+  disabled?: boolean;
+  disabledAt?: string;
 }
 
 export type ConsentVersionSource =

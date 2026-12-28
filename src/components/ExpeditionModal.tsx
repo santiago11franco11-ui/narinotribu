@@ -74,6 +74,7 @@ import {
   calculateReservationPricing,
   CANCELLATION_POLICY_SUMMARY,
   DOCUMENT_TYPES,
+  findDuplicateTravelerDocumentsInDeparture,
   formatCOP,
   formatDepartureDisplayDate,
   getBookableDepartures,
@@ -704,6 +705,37 @@ export function ExpeditionModal({
       return;
     }
 
+    const localDupMatches = findDuplicateTravelerDocumentsInDeparture(
+      [{ documentId: cleanDoc }],
+      userReservations,
+      expedition.id,
+      selectedDeparture?.id,
+      selectedDeparture?.dateISO
+    );
+    if (localDupMatches.length > 0) {
+      const existingCode = localDupMatches[0].existingReservationCode;
+      setErrors((prev) => ({
+        ...prev,
+        [`traveler_${index}_documentId`]: `Este documento ya está inscrito en este evento (${existingCode}). No se permiten compras repetidas con los mismos datos.`,
+      }));
+      setLookupMessageByIdx((prev) => ({
+        ...prev,
+        [index]: `Ya inscrito en este evento (${existingCode})`,
+      }));
+      setTravelers((prev) => {
+        const next = [...prev];
+        if (next[index]) {
+          next[index] = {
+            ...next[index],
+            pendingFoundProfile: null,
+            alreadyInEventCode: existingCode,
+          };
+        }
+        return next;
+      });
+      return;
+    }
+
     setLookupBusyIndex(index);
     try {
       const res = await tribuApi.lookupTravelerByDocument(cleanDoc, {
@@ -1222,6 +1254,18 @@ export function ExpeditionModal({
         registeredConsentDocumentKeys: registeredConsentKeys,
       }
     );
+
+    const localDepartureDups = findDuplicateTravelerDocumentsInDeparture(
+      preparedTravelers,
+      userReservations,
+      expedition.id,
+      selectedDeparture.id,
+      selectedDeparture.dateISO
+    );
+    for (const dup of localDepartureDups) {
+      localErrors[`traveler_${dup.index}_documentId`] =
+        `Este documento ya está inscrito en este evento (${dup.existingReservationCode}). No se permiten registros repetidos con los mismos datos.`;
+    }
 
     travelers.forEach((t, idx) => {
       if (t.alreadyInEventCode && !localErrors[`traveler_${idx}_documentId`]) {
