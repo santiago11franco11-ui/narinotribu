@@ -1537,6 +1537,9 @@ export async function loadOperationalCloudState(params: {
       deletedRecordIds = mergeDeletedRecordIds(EMPTY_DELETED_RECORD_IDS, collected);
     }
 
+    const hasTombstones = Object.values(deletedRecordIds).some(
+      (arr) => Array.isArray(arr) && arr.length > 0
+    );
     const hasData =
       users.length > 0 ||
       reservations.length > 0 ||
@@ -1544,6 +1547,7 @@ export async function loadOperationalCloudState(params: {
       inquiries.length > 0 ||
       guestConsents.length > 0 ||
       Object.keys(eventWhatsappDispatches).length > 0 ||
+      hasTombstones ||
       Boolean(adminRegistry && adminRegistry.emails.length > 0);
 
     return {

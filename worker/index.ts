@@ -73,6 +73,7 @@ import {
   MAX_AUDIO_SIZE_BYTES,
   MAX_IMAGE_SIZE_BYTES,
   MAX_VIDEO_SIZE_BYTES,
+  normalizeDisabledPrivateRoutes,
   normalizeDocumentIdKey,
   PRIVATE_GUIDE_VIATICOS_NOTICE,
   sanitizeAboutRntCertificateUrl,
@@ -3219,7 +3220,11 @@ export default {
 
         // Guides CRUD
         if (path === '/api/admin/guides' && method === 'POST') {
-          const guide = { ...(body as Partial<Guide>), id: String(body.id || makeShortId('guide')) } as Guide;
+          const guide = {
+            ...(body as Partial<Guide>),
+            id: String(body.id || makeShortId('guide')),
+            disabledPrivateRoutes: normalizeDisabledPrivateRoutes(body.disabledPrivateRoutes),
+          } as Guide;
           db.guides.push(guide);
           db.contentUpdatedAt = { ...(db.contentUpdatedAt || {}), guides: Date.now() };
           await saveState(env, db);
@@ -3232,7 +3237,14 @@ export default {
           if (method === 'PUT' || method === 'PATCH') {
             const idx = db.guides.findIndex((g) => g.id === id);
             if (idx < 0) return fail('Líder no encontrado.', 404);
-            const updated = { ...db.guides[idx], ...(body as Partial<Guide>), id };
+            const updated: Guide = {
+              ...db.guides[idx],
+              ...(body as Partial<Guide>),
+              id,
+              ...(body.disabledPrivateRoutes !== undefined
+                ? { disabledPrivateRoutes: normalizeDisabledPrivateRoutes(body.disabledPrivateRoutes) }
+                : {}),
+            };
             db.guides[idx] = updated;
             db.contentUpdatedAt = { ...(db.contentUpdatedAt || {}), guides: Date.now() };
             await saveState(env, db);

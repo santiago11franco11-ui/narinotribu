@@ -384,8 +384,19 @@ export function ExpeditionModal({
     const expMealCfg = getExpeditionMealConfig(expedition);
     const expDefaultMeal =
       expMealCfg.mealEnabled && expMealCfg.mealOptions.length > 0 ? expMealCfg.mealOptions[0] : '';
+    const initialSelfBooked = Boolean(
+      user &&
+        Array.isArray(userReservations) &&
+        findExistingSelfReservationInDeparture(
+          userReservations,
+          user,
+          expedition.id,
+          initialDep?.id,
+          initialDep?.dateISO || expedition.dateISO
+        )
+    );
     setSelectedDepartureId(initialDep?.id || '');
-    setBookingFor('self');
+    setBookingFor(initialSelfBooked ? 'other' : 'self');
     setSpots(1);
     setReceiptUrl('');
     setReceiptCloudUrl('');
@@ -404,7 +415,9 @@ export function ExpeditionModal({
     setConsentViewer(null);
     setTravelers([
       createEmptyTraveler(
-        user ? buildTravelerPrefillFromUser(user, expDefaultMeal) : undefined,
+        user && !initialSelfBooked
+          ? buildTravelerPrefillFromUser(user, expDefaultMeal)
+          : undefined,
         expDefaultMeal
       ),
     ]);
@@ -428,18 +441,44 @@ export function ExpeditionModal({
   }, [selectedDeparture?.id]);
 
   // If the signed-in user already owns a spot in this departure (same or another account),
-  // block "Para mí" and force switch to "Para otra persona".
+  // block "Para mí", force switch to "Para otra persona", and clear any stale self-prefilled data.
   useEffect(() => {
-    if (!expedition || !hasExistingSelfBooking || bookingFor !== 'self') return;
-    setBookingFor('other');
-    setErrors({});
-    setLookupMessageByIdx({});
+    if (!expedition || !hasExistingSelfBooking) return;
+    const userDocKey = user?.documentId ? normalizeDocumentIdKey(user.documentId) : '';
+    const userEmailLower = (user?.email || '').trim().toLowerCase();
+    const firstIsSelfData = (t?: TravelerDraft) => {
+      if (!t) return false;
+      if (userDocKey.length >= 5 && normalizeDocumentIdKey(t.documentId) === userDocKey) return true;
+      if (userEmailLower && (t.email || '').trim().toLowerCase() === userEmailLower) return true;
+      return false;
+    };
+    if (bookingFor === 'self') {
+      setBookingFor('other');
+      setErrors({});
+      setLookupMessageByIdx({});
+      setTravelers((prev) => {
+        const next = [...prev];
+        next[0] = createEmptyTraveler(undefined, defaultMealOption);
+        return next;
+      });
+      return;
+    }
     setTravelers((prev) => {
+      if (!firstIsSelfData(prev[0])) return prev;
       const next = [...prev];
       next[0] = createEmptyTraveler(undefined, defaultMealOption);
       return next;
     });
-  }, [expedition?.id, selectedDeparture?.id, hasExistingSelfBooking, existingSelfCode, bookingFor, defaultMealOption]);
+  }, [
+    expedition?.id,
+    selectedDeparture?.id,
+    hasExistingSelfBooking,
+    existingSelfCode,
+    bookingFor,
+    defaultMealOption,
+    user?.documentId,
+    user?.email,
+  ]);
 
   // Clamp spots when switching dates or if availableSpots drops
   useEffect(() => {
@@ -468,7 +507,7 @@ export function ExpeditionModal({
 
   // Pre-fill (and strictly lock when profile+consent are complete) traveler 0 for bookingFor === 'self'
   useEffect(() => {
-    if (!user || bookingFor !== 'self') return;
+    if (!user || bookingFor !== 'self' || hasExistingSelfBooking) return;
     const prefill = buildTravelerPrefillFromUser(user, defaultMealOption);
     const lockedDirect = isMemberProfileLockedForDirectBooking(user);
     setTravelers((prev) => {
@@ -539,6 +578,7 @@ export function ExpeditionModal({
     user?.emergencyContactName,
     user?.emergencyPhone,
     bookingFor,
+    hasExistingSelfBooking,
     defaultMealOption,
   ]);
 
@@ -2255,7 +2295,7 @@ export function ExpeditionModal({
                             onClick={() => handleSwitchBookingFor('self')}
                             className={`py-2 px-3 rounded-lg border text-xs font-semibold transition-colors ${
                               hasExistingSelfBooking
-                                ? 'border-[#F3EFE6]/10 bg-[#121715]/60 text-[#6F7A74] opacity-55 cursor-not-allowed'
+                                ? 'border-red-500/65 bg-red-950/45 text-red-300 opacity-95 cursor-not-allowed'
                                 : bookingFor === 'self'
                                 ? 'border-[#D99B26] bg-[#D99B26]/15 text-[#EAB344]'
                                 : 'border-[#F3EFE6]/15 bg-[#121715] text-[#9AA59F] hover:text-[#F3EFE6]'
@@ -2279,21 +2319,28 @@ export function ExpeditionModal({
                         </div>
                         {hasExistingSelfBooking && (
                           <div
-                            role="note"
+                            role="alert"
                             data-testid="self-booking-locked-notice"
-                            className="rounded-lg border border-[#D99B26]/40 bg-[#D99B26]/10 px-3 py-2 text-[11px] text-[#EAB344] leading-relaxed flex items-start gap-2"
+                            className="rounded-xl border border-red-500/60 bg-red-950/35 p-3 text-[11px] text-red-200 leading-relaxed space-y-2"
                           >
-                            <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                            <span>
-                              Ya tienes tu cupo reservado para esta salida (
-                              <strong className="font-mono text-[#F3EFE6]">
-                                {existingSelfCode}
-                              </strong>
-                              ). Solo se permite <strong>1 cupo por persona registrada</strong> en
-                              cada evento. Si deseas inscribir a alguien más, usa{' '}
-                              <strong>«Para otra persona»</strong> con su propia cédula, correo y
-                              consentimiento firmado.
-                            </span>
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-start gap-2 min-w-0">
+                                <Lock className="w-3.5 h-3.5 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
+                                <span className="font-semibold text-red-300">
+                                  Tus datos ya fueron usados en este evento ({existingSelfCode})
+                                </span>
+                              </div>
+                              <span className="inline-flex items-center rounded-md border border-red-500/60 bg-red-950/60 px-2 py-0.5 text-[10px] font-semibold text-red-300 shrink-0">
+                                Bloqueado
+                              </span>
+                            </div>
+                            <p className="text-red-200/90">
+                              <strong className="text-white">{user.fullName}</strong>
+                              {user.documentId ? ` · ${user.documentType || 'C.C.'} ${user.documentId}` : ''}.
+                              No puedes volver a usar los mismos datos en este mismo evento; usa{' '}
+                              <strong className="text-white">«Para otra persona»</strong> con otra
+                              cédula, correo y consentimiento firmado.
+                            </p>
                           </div>
                         )}
                       </div>
@@ -2585,20 +2632,60 @@ export function ExpeditionModal({
 
                           // Read-only locked card for registered profile (Self Spot 1 OR filled Companion)
                           if (isLockedSelf || isLockedCompanion) {
+                            const userDocKey = user?.documentId
+                              ? normalizeDocumentIdKey(user.documentId)
+                              : '';
+                            const travelerDocKey = normalizeDocumentIdKey(traveler.documentId);
+                            const isSelfAlreadyBooked =
+                              hasExistingSelfBooking &&
+                              (isLockedSelf ||
+                                (userDocKey.length >= 5 && travelerDocKey === userDocKey));
+                            const localEventDupCode =
+                              travelerDocKey.length >= 5
+                                ? findDuplicateTravelerDocumentsInDeparture(
+                                    [{ documentId: traveler.documentId }],
+                                    userReservations,
+                                    expedition.id,
+                                    selectedDeparture?.id,
+                                    selectedDeparture?.dateISO || expedition.dateISO
+                                  )[0]?.existingReservationCode
+                                : undefined;
+                            const isCardUsedInEvent =
+                              isSelfAlreadyBooked ||
+                              Boolean(traveler.alreadyInEventCode) ||
+                              Boolean(localEventDupCode);
+                            const usedEventCode =
+                              traveler.alreadyInEventCode ||
+                              localEventDupCode ||
+                              (isSelfAlreadyBooked ? existingSelfCode : null);
                             return (
                               <div
                                 key={`traveler-card-${idx}`}
                                 data-testid={`traveler-locked-profile-${idx}`}
-                                className="rounded-xl border border-[#3E9E6E]/40 bg-[#121715] p-3.5 space-y-3"
+                                className={`rounded-xl border p-3.5 space-y-3 ${
+                                  isCardUsedInEvent
+                                    ? 'border-red-500/65 bg-red-950/30'
+                                    : 'border-[#3E9E6E]/40 bg-[#121715]'
+                                }`}
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="flex items-center gap-2 min-w-0">
-                                    <p className="text-xs font-semibold text-[#EAB344] truncate">
+                                    <p
+                                      className={`text-xs font-semibold truncate ${
+                                        isCardUsedInEvent ? 'text-red-300' : 'text-[#EAB344]'
+                                      }`}
+                                    >
                                       {title}
                                     </p>
-                                    <span className="inline-flex items-center gap-1 rounded-md border border-[#3E9E6E]/45 bg-[#3E9E6E]/15 px-2 py-0.5 text-[10px] font-semibold text-[#3E9E6E]">
+                                    <span
+                                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
+                                        isCardUsedInEvent
+                                          ? 'border-red-500/60 bg-red-950/55 text-red-300'
+                                          : 'border-[#3E9E6E]/45 bg-[#3E9E6E]/15 text-[#3E9E6E]'
+                                      }`}
+                                    >
                                       <Lock className="w-2.5 h-2.5" aria-hidden="true" />
-                                      Bloqueado
+                                      {isCardUsedInEvent ? 'Ya inscrito · Bloqueado' : 'Bloqueado'}
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-2">
@@ -2683,18 +2770,37 @@ export function ExpeditionModal({
                                   </p>
                                 )}
 
-                                {/* Consent verified badge + view document */}
+                                {/* Consent verified badge (turns red if already used in this event) + view document */}
                                 <div
                                   data-testid={`traveler-consent-registered-${idx}`}
-                                  className="rounded-lg border border-[#3E9E6E]/45 bg-[#3E9E6E]/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                                  className={`rounded-lg border px-3 py-2 flex flex-wrap items-center justify-between gap-2 ${
+                                    isCardUsedInEvent
+                                      ? 'border-red-500/55 bg-red-950/45'
+                                      : 'border-[#3E9E6E]/45 bg-[#3E9E6E]/10'
+                                  }`}
                                 >
-                                  <div className="flex items-center gap-2 text-[11px] text-[#F3EFE6]">
-                                    <ShieldCheck
-                                      className="w-4 h-4 text-[#3E9E6E] shrink-0"
-                                      aria-hidden="true"
-                                    />
+                                  <div
+                                    className={`flex items-center gap-2 text-[11px] ${
+                                      isCardUsedInEvent ? 'text-red-200' : 'text-[#F3EFE6]'
+                                    }`}
+                                  >
+                                    {isCardUsedInEvent ? (
+                                      <AlertTriangle
+                                        className="w-4 h-4 text-red-400 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <ShieldCheck
+                                        className="w-4 h-4 text-[#3E9E6E] shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    )}
                                     <span>
-                                      Consentimiento informado firmado y registrado en el sistema
+                                      {isCardUsedInEvent
+                                        ? `Estos datos ya están registrados en este evento${
+                                            usedEventCode ? ` (${usedEventCode})` : ''
+                                          }. No se pueden volver a usar.`
+                                        : 'Consentimiento informado firmado y registrado en el sistema'}
                                     </span>
                                   </div>
                                   <button
@@ -2779,16 +2885,37 @@ export function ExpeditionModal({
                             autoFilledFromSystem: Boolean(traveler.autoFilledFromSystem),
                           });
 
+                          const hasDuplicateCardError =
+                            Boolean(traveler.alreadyInEventCode) ||
+                            Boolean(errors[`traveler_${idx}_documentId`]) ||
+                            Boolean(errors[`traveler_${idx}_email`]);
+
                           return (
                             <div
                               key={`traveler-card-${idx}`}
                               data-testid={`traveler-form-${idx}`}
-                              className="rounded-lg border border-[#F3EFE6]/12 bg-[#121715] p-3.5 space-y-2.5"
+                              className={`rounded-lg border p-3.5 space-y-2.5 transition-colors ${
+                                hasDuplicateCardError
+                                  ? 'border-red-500/65 bg-red-950/25'
+                                  : 'border-[#F3EFE6]/12 bg-[#121715]'
+                              }`}
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <p className="text-xs font-semibold text-[#EAB344]">
-                                  {title}
-                                </p>
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <p
+                                    className={`text-xs font-semibold truncate ${
+                                      hasDuplicateCardError ? 'text-red-300' : 'text-[#EAB344]'
+                                    }`}
+                                  >
+                                    {title}
+                                  </p>
+                                  {traveler.alreadyInEventCode && (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-red-500/60 bg-red-950/55 px-2 py-0.5 text-[10px] font-semibold text-red-300 shrink-0">
+                                      <Lock className="w-2.5 h-2.5" aria-hidden="true" />
+                                      Ya inscrito
+                                    </span>
+                                  )}
+                                </div>
                                 <span className="font-mono text-[10px] text-[#9AA59F]">
                                   Cupo {idx + 1} / {spots}
                                 </span>

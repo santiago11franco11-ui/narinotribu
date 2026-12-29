@@ -194,7 +194,7 @@ describe('cloudSyncHelpers — strict Firestore rules allowlist compliance', () 
       'id', 'published', 'orderIndex', 'name', 'role', 'specialty', 'specialties',
       'territory', 'yearsExperience', 'languages', 'certifications', 'bio',
       'initials', 'photoUrl', 'expeditionSlugs', 'privateRates',
-      'customSpecialtyRates', 'allowCompanion', 'updatedBy', 'updatedAt',
+      'disabledPrivateRoutes', 'customSpecialtyRates', 'allowCompanion', 'updatedBy', 'updatedAt',
     ]);
     const productAllowed = new Set([
       'id', 'published', 'orderIndex', 'slug', 'name', 'category', 'priceCOP',

@@ -288,7 +288,7 @@ service cloud.firestore {
           'id', 'published', 'orderIndex', 'name', 'role', 'specialty', 'specialties',
           'territory', 'yearsExperience', 'languages', 'certifications', 'bio',
           'initials', 'photoUrl', 'expeditionSlugs', 'privateRates',
-          'customSpecialtyRates', 'allowCompanion', 'updatedBy', 'updatedAt'
+          'disabledPrivateRoutes', 'customSpecialtyRates', 'allowCompanion', 'updatedBy', 'updatedAt'
         ])
         && data.id is string && data.id == guideId && isValidId(data.id)
         && data.published is bool
@@ -306,6 +306,7 @@ service cloud.firestore {
         && isOptString(data, 'photoUrl', 2048)
         && isOptList(data, 'expeditionSlugs', 40)
         && isOptMap(data, 'privateRates')
+        && isOptList(data, 'disabledPrivateRoutes', 4)
         && isOptList(data, 'customSpecialtyRates', 12)
         && isOptBool(data, 'allowCompanion')
         && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)

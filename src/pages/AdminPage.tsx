@@ -74,6 +74,7 @@ import {
   DEFAULT_GUIDE_PRIVATE_RATES,
   getExpeditionDiscountTiers,
   getExpeditionMealConfig,
+  getEnabledPrivateGuideRoutes,
   getGuideCustomSpecialtyRates,
   getGuidePrivateRates,
   getGuideSpecialties,
@@ -83,6 +84,7 @@ import {
   MAX_EXPEDITION_DEPARTURES,
   MAX_GROUP_DISCOUNT_TIERS,
   MAX_GUIDE_CUSTOM_SPECIALTIES,
+  normalizeDisabledPrivateRoutes,
   normalizeExpeditionIncludes,
   normalizeExpeditionItinerary,
   normalizeExpeditionMealConfig,
@@ -115,6 +117,7 @@ import type {
   Inquiry,
   MemberUser,
   Order,
+  PrivateGuideRouteType,
   Product,
   Reservation,
   SiteConfig,
@@ -292,6 +295,7 @@ export function AdminPage({
   const [guidePrivateRates, setGuidePrivateRates] = useState<GuidePrivateRates>({
     ...DEFAULT_GUIDE_PRIVATE_RATES,
   });
+  const [guideDisabledRoutes, setGuideDisabledRoutes] = useState<PrivateGuideRouteType[]>([]);
   const [guideCustomSpecialtyRates, setGuideCustomSpecialtyRates] = useState<
     GuideCustomSpecialtyRate[]
   >([]);
@@ -505,6 +509,7 @@ export function AdminPage({
       setGuideBio(myLinkedGuide.bio);
       setGuidePhotoUrl(myLinkedGuide.photoUrl || '');
       setGuidePrivateRates(getGuidePrivateRates(myLinkedGuide));
+      setGuideDisabledRoutes(normalizeDisabledPrivateRoutes(myLinkedGuide.disabledPrivateRoutes));
       setGuideCustomSpecialtyRates(getGuideCustomSpecialtyRates(myLinkedGuide));
       setGuideAllowCompanion(Boolean(myLinkedGuide.allowCompanion));
       setNewCustomSpecLabel('');
@@ -1180,6 +1185,7 @@ export function AdminPage({
     setGuideBio('');
     setGuidePhotoUrl('');
     setGuidePrivateRates({ ...DEFAULT_GUIDE_PRIVATE_RATES });
+    setGuideDisabledRoutes([]);
     setGuideCustomSpecialtyRates([]);
     setNewCustomSpecLabel('');
     setNewCustomSpecRate('0');
@@ -1305,6 +1311,7 @@ export function AdminPage({
       bio: guideBio,
       photoUrl: cleanPhotoUrl,
       privateRates: guidePrivateRates,
+      disabledPrivateRoutes: guideDisabledRoutes,
       customSpecialtyRates: guideCustomSpecialtyRates
         .map((item) => ({
           ...item,
@@ -3563,14 +3570,34 @@ export function AdminPage({
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {PRIVATE_GUIDE_ROUTES.map((rt) => (
-                  <div key={rt.id}>
-                    <label
-                      htmlFor={`guide-rate-${rt.id}`}
-                      className="block text-xs text-[#9AA59F] mb-1"
-                    >
-                      {rt.label} ($ COP / día)
-                    </label>
+                {PRIVATE_GUIDE_ROUTES.filter((rt) => !guideDisabledRoutes.includes(rt.id)).map((rt) => (
+                  <div
+                    key={rt.id}
+                    data-testid={`admin-guide-route-card-${rt.id}`}
+                    className="rounded-lg border border-[#F3EFE6]/12 bg-[#121715] p-2.5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={`guide-rate-${rt.id}`}
+                        className="text-xs text-[#9AA59F] truncate"
+                      >
+                        {rt.label} ($ COP / día)
+                      </label>
+                      <button
+                        type="button"
+                        data-testid={`admin-guide-route-remove-${rt.id}`}
+                        onClick={() =>
+                          setGuideDisabledRoutes((prev) =>
+                            prev.includes(rt.id) ? prev : [...prev, rt.id]
+                          )
+                        }
+                        title={`Quitar tarifa de ${rt.label}`}
+                        aria-label={`Quitar tarifa de ${rt.label}`}
+                        className="p-1 rounded-md border border-red-500/35 text-red-300 hover:bg-red-950/40 transition-colors shrink-0"
+                      >
+                        <X className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </div>
                     <input
                       id={`guide-rate-${rt.id}`}
                       data-testid={`admin-guide-rate-${rt.id}`}
@@ -3584,11 +3611,38 @@ export function AdminPage({
                           [rt.id]: Math.max(0, Number(e.target.value) || 0),
                         }))
                       }
-                      className="w-full rounded-lg border border-[#F3EFE6]/15 bg-[#121715] px-3 py-2 text-sm font-mono text-[#F3EFE6]"
+                      className="w-full rounded-lg border border-[#F3EFE6]/15 bg-[#0B0E0D] px-3 py-2 text-sm font-mono text-[#F3EFE6]"
                     />
                   </div>
                 ))}
               </div>
+              {PRIVATE_GUIDE_ROUTES.filter((rt) => !guideDisabledRoutes.includes(rt.id)).length === 0 && (
+                <p className="text-[11px] text-[#EAB344] rounded-lg border border-[#D99B26]/35 bg-[#D99B26]/10 px-3 py-2">
+                  Quitaste todas las rutas estándar. Puedes volver a agregar cualquiera abajo o usar
+                  únicamente las especialidades adicionales.
+                </p>
+              )}
+              {guideDisabledRoutes.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-[11px] text-[#9AA59F]">
+                    Rutas quitadas (clic para volver a agregar):
+                  </span>
+                  {PRIVATE_GUIDE_ROUTES.filter((rt) => guideDisabledRoutes.includes(rt.id)).map((rt) => (
+                    <button
+                      key={`restore-${rt.id}`}
+                      type="button"
+                      data-testid={`admin-guide-route-restore-${rt.id}`}
+                      onClick={() =>
+                        setGuideDisabledRoutes((prev) => prev.filter((id) => id !== rt.id))
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-[#D99B26]/45 bg-[#D99B26]/10 px-2.5 py-1 text-[11px] font-semibold text-[#EAB344] hover:bg-[#D99B26] hover:text-[#0B0E0D] transition-colors"
+                    >
+                      <Plus className="w-3 h-3" aria-hidden="true" />
+                      {rt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Especialidades adicionales con tarifa por día (opcional) */}
               <div className="pt-4 border-t border-[#D99B26]/20 space-y-3">
@@ -3802,10 +3856,21 @@ export function AdminPage({
                       {g.role} · {getGuideSpecialties(g).join(' · ')}
                     </p>
                     <p className="text-xs text-[#9AA59F]">{g.territory}</p>
-                    <p className="text-[11px] font-mono text-[#9AA59F]/90">
-                      Volcán {formatCOP(rates.volcan)} · Páramo {formatCOP(rates.paramo)} · Nevado{' '}
-                      {formatCOP(rates.nevado)} · Cascadas {formatCOP(rates.cascadas)} / día
-                    </p>
+                    {(() => {
+                      const activeRoutes = getEnabledPrivateGuideRoutes(g);
+                      return activeRoutes.length > 0 ? (
+                        <p className="text-[11px] font-mono text-[#9AA59F]/90">
+                          {activeRoutes
+                            .map((rt) => `${rt.label} ${formatCOP(rates[rt.id])}`)
+                            .join(' · ')}{' '}
+                          / día
+                        </p>
+                      ) : (
+                        <p className="text-[11px] font-mono text-[#9AA59F]/70">
+                          Sin rutas fijas activas
+                        </p>
+                      );
+                    })()}
                     {((g.customSpecialtyRates && g.customSpecialtyRates.length > 0) ||
                       g.allowCompanion) && (
                       <p className="text-[11px] text-[#3E9E6E]">
@@ -3843,6 +3908,7 @@ export function AdminPage({
                           setGuideBio(g.bio);
                           setGuidePhotoUrl(g.photoUrl || '');
                           setGuidePrivateRates(getGuidePrivateRates(g));
+                          setGuideDisabledRoutes(normalizeDisabledPrivateRoutes(g.disabledPrivateRoutes));
                           setGuideCustomSpecialtyRates(getGuideCustomSpecialtyRates(g));
                           setGuideAllowCompanion(Boolean(g.allowCompanion));
                           setNewCustomSpecLabel('');

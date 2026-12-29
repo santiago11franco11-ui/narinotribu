@@ -72,6 +72,7 @@ import {
   getExpeditionDepartures,
   isValidPrivateGuideRouteType,
   normalizeGuideCustomSpecialtyRates,
+  normalizeDisabledPrivateRoutes,
   normalizeGuidePrivateRates,
   normalizeGuideSpecialties,
   PRIVATE_GUIDE_VIATICOS_NOTICE,
@@ -1171,6 +1172,7 @@ export async function handleStaticCloudRequest(
         : {}),
       expeditionSlugs: [],
       privateRates: normalizeGuidePrivateRates(body.privateRates),
+      disabledPrivateRoutes: normalizeDisabledPrivateRoutes(body.disabledPrivateRoutes),
       customSpecialtyRates: normalizeGuideCustomSpecialtyRates(body.customSpecialtyRates),
       allowCompanion: Boolean(body.allowCompanion),
     };
@@ -1208,6 +1210,9 @@ export async function handleStaticCloudRequest(
         : {}),
       ...(body.privateRates !== undefined
         ? { privateRates: normalizeGuidePrivateRates(body.privateRates) }
+        : {}),
+      ...(body.disabledPrivateRoutes !== undefined
+        ? { disabledPrivateRoutes: normalizeDisabledPrivateRoutes(body.disabledPrivateRoutes) }
         : {}),
       ...(body.customSpecialtyRates !== undefined
         ? { customSpecialtyRates: normalizeGuideCustomSpecialtyRates(body.customSpecialtyRates) }

@@ -312,6 +312,7 @@ export function buildGuidePayload(
     photoUrl: optString(guide.photoUrl, 2048),
     expeditionSlugs: safeArray(guide.expeditionSlugs, 40),
     privateRates: guide.privateRates ? stripUndefinedDeep(guide.privateRates) : null,
+    disabledPrivateRoutes: safeArray(guide.disabledPrivateRoutes, 4),
     customSpecialtyRates: safeArray(guide.customSpecialtyRates, 12),
     allowCompanion: Boolean(guide.allowCompanion),
     updatedBy: sanitizeDocId(uid, 'admin'),

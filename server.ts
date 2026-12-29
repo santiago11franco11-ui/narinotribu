@@ -93,6 +93,7 @@ import {
   normalizeGroupDiscountTiers,
   MAX_COMPANION_GUIDES,
   normalizeGuideCustomSpecialtyRates,
+  normalizeDisabledPrivateRoutes,
   normalizeGuidePrivateRates,
   normalizeGuideSpecialties,
   normalizeMinorDiscountRule,
@@ -6959,6 +6960,7 @@ async function startServer() {
       ...(rawPhotoUrl ? { photoUrl: rawPhotoUrl } : {}),
       expeditionSlugs: [],
       privateRates: normalizeGuidePrivateRates(b.privateRates),
+      disabledPrivateRoutes: normalizeDisabledPrivateRoutes(b.disabledPrivateRoutes),
       customSpecialtyRates: normalizeGuideCustomSpecialtyRates(b.customSpecialtyRates),
       allowCompanion: Boolean(b.allowCompanion),
     };
@@ -7027,6 +7029,9 @@ async function startServer() {
     }
     if (b.privateRates !== undefined) {
       guide.privateRates = normalizeGuidePrivateRates(b.privateRates);
+    }
+    if (b.disabledPrivateRoutes !== undefined) {
+      guide.disabledPrivateRoutes = normalizeDisabledPrivateRoutes(b.disabledPrivateRoutes);
     }
     if (b.customSpecialtyRates !== undefined) {
       guide.customSpecialtyRates = normalizeGuideCustomSpecialtyRates(b.customSpecialtyRates);

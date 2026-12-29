@@ -443,6 +443,7 @@ export interface Guide {
   photoUrl?: string;
   expeditionSlugs: string[];
   privateRates?: GuidePrivateRates;
+  disabledPrivateRoutes?: PrivateGuideRouteType[];
   customSpecialtyRates?: GuideCustomSpecialtyRate[];
   allowCompanion?: boolean;
 }

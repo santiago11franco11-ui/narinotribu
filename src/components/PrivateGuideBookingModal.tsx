@@ -41,13 +41,13 @@ import {
   CANCELLATION_POLICY_SUMMARY,
   formatCOP,
   getCompanionCandidates,
+  getEnabledPrivateGuideRoutes,
   getGuideCustomSpecialtyRates,
   getGuidePrivateRates,
   getGuideSpecialties,
   getTodayISO,
   getUserPurchaseConsentStatus,
   MAX_COMPANION_GUIDES,
-  PRIVATE_GUIDE_ROUTES,
   PRIVATE_GUIDE_VIATICOS_NOTICE,
   validateMediaFileMeta,
   validatePrivateGuideBookingInput,
@@ -142,7 +142,8 @@ export function PrivateGuideBookingModal({
 
   useEffect(() => {
     if (!guide) return;
-    setRouteType('volcan');
+    const enabled = getEnabledPrivateGuideRoutes(guide);
+    setRouteType(enabled[0]?.id || 'volcan');
     setDays(1);
     setSelectedAddonIds([]);
     setSelectedCompanionIds([]);
@@ -176,6 +177,7 @@ export function PrivateGuideBookingModal({
   if (!guide) return null;
 
   const rates = getGuidePrivateRates(guide);
+  const enabledRoutes = getEnabledPrivateGuideRoutes(guide);
   const customSpecialtyRates = getGuideCustomSpecialtyRates(guide);
   const companionCandidates = guide.allowCompanion
     ? getCompanionCandidates(allGuides, guide.id)
@@ -667,9 +669,9 @@ export function PrivateGuideBookingModal({
                   </div>
                 )}
 
-                {currentUser && (
+                {currentUser && enabledRoutes.length > 0 && (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs pt-1">
-                    {PRIVATE_GUIDE_ROUTES.map((rt) => (
+                    {enabledRoutes.map((rt) => (
                       <div
                         key={rt.id}
                         className="rounded-lg border border-[#F3EFE6]/10 bg-[#121715] px-3 py-2 space-y-0.5"
@@ -729,44 +731,53 @@ export function PrivateGuideBookingModal({
             ) : (
               <form onSubmit={handleSubmit} className="space-y-6" noValidate>
                 {/* Step 1: Route Type Selection */}
-                <fieldset className="space-y-3">
-                  <legend className="text-xs font-mono uppercase tracking-wider text-[#EAB344]">
-                    1. Selecciona el tipo de ruta (tarifa diaria del líder de expedición)
-                  </legend>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {PRIVATE_GUIDE_ROUTES.map((route) => {
-                      const selected = routeType === route.id;
-                      const rateCOP = rates[route.id];
-                      return (
-                        <button
-                          key={route.id}
-                          type="button"
-                          data-testid={`private-route-${route.id}`}
-                          aria-pressed={selected}
-                          onClick={() => setRouteType(route.id)}
-                          className={`text-left rounded-xl border p-3.5 transition-all space-y-1.5 ${
-                            selected
-                              ? 'border-[#D99B26] bg-[#D99B26]/12 shadow-[0_0_0_1px_rgba(217,155,38,0.45)]'
-                              : 'border-[#F3EFE6]/12 bg-[#0B0E0D] hover:border-[#F3EFE6]/30'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-2 font-display text-sm font-bold text-[#F3EFE6]">
-                              <RouteTypeIcon type={route.id} />
-                              {route.label}
-                            </span>
-                            <span className="font-mono text-xs font-bold text-[#EAB344] tabular-nums">
-                              {formatCOP(rateCOP)} / día
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-[#9AA59F] leading-snug">
-                            {route.description}
-                          </p>
-                        </button>
-                      );
-                    })}
+                {enabledRoutes.length > 0 ? (
+                  <fieldset className="space-y-3">
+                    <legend className="text-xs font-mono uppercase tracking-wider text-[#EAB344]">
+                      1. Selecciona el tipo de ruta (tarifa diaria del líder de expedición)
+                    </legend>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {enabledRoutes.map((route) => {
+                        const selected = routeType === route.id;
+                        const rateCOP = rates[route.id];
+                        return (
+                          <button
+                            key={route.id}
+                            type="button"
+                            data-testid={`private-route-${route.id}`}
+                            aria-pressed={selected}
+                            onClick={() => setRouteType(route.id)}
+                            className={`text-left rounded-xl border p-3.5 transition-all space-y-1.5 ${
+                              selected
+                                ? 'border-[#D99B26] bg-[#D99B26]/12 shadow-[0_0_0_1px_rgba(217,155,38,0.45)]'
+                                : 'border-[#F3EFE6]/12 bg-[#0B0E0D] hover:border-[#F3EFE6]/30'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-2 font-display text-sm font-bold text-[#F3EFE6]">
+                                <RouteTypeIcon type={route.id} />
+                                {route.label}
+                              </span>
+                              <span className="font-mono text-xs font-bold text-[#EAB344] tabular-nums">
+                                {formatCOP(rateCOP)} / día
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#9AA59F] leading-snug">
+                              {route.description}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                ) : (
+                  <div className="rounded-xl border border-[#F3EFE6]/12 bg-[#0B0E0D] p-4 text-xs text-[#9AA59F]">
+                    Este líder de expedición no tiene rutas estándar activas en este momento.
+                    {customSpecialtyRates.length > 0
+                      ? ' Selecciona abajo alguna de sus especialidades disponibles.'
+                      : ''}
                   </div>
-                </fieldset>
+                )}
 
                 {/* Optional Custom Specialties */}
                 {customSpecialtyRates.length > 0 && (

@@ -517,11 +517,12 @@ export default function App() {
                     r.email.toLowerCase() === emailLower ||
                     (r.bookedByEmail && r.bookedByEmail.toLowerCase() === emailLower)
                 );
-                if (cloudMineRes.length > 0 || opUserCloud.deletedRecordIds.reservations.length > 0) {
+                const deletedResIds = opUserCloud.deletedRecordIds.reservations || [];
+                if (cloudMineRes.length > 0 || deletedResIds.length > 0) {
                   nextUserReservations = mergeRecordsPreservingNonDeleted({
                     local: nextUserReservations,
                     cloud: cloudMineRes,
-                    deletedIds: opUserCloud.deletedRecordIds.reservations,
+                    deletedIds: deletedResIds,
                     mergeExisting: mergeReservationPair,
                   });
                 }
@@ -530,11 +531,12 @@ export default function App() {
                     o.userId === localRes.user?.id ||
                     o.email.toLowerCase() === emailLower
                 );
-                if (cloudMineOrd.length > 0 || opUserCloud.deletedRecordIds.orders.length > 0) {
+                const deletedOrdIds = opUserCloud.deletedRecordIds.orders || [];
+                if (cloudMineOrd.length > 0 || deletedOrdIds.length > 0) {
                   nextUserOrders = mergeRecordsPreservingNonDeleted({
                     local: nextUserOrders,
                     cloud: cloudMineOrd,
-                    deletedIds: opUserCloud.deletedRecordIds.orders,
+                    deletedIds: deletedOrdIds,
                     mergeExisting: mergeOrderPair,
                   });
                 }
@@ -545,6 +547,14 @@ export default function App() {
             setOrders(nextUserOrders);
             try {
               localStorage.setItem(LOCAL_RES_KEY, JSON.stringify(nextUserReservations));
+            } catch {
+              // ignore
+            }
+          } else {
+            setReservations([]);
+            setOrders([]);
+            try {
+              localStorage.removeItem(LOCAL_RES_KEY);
             } catch {
               // ignore
             }

@@ -485,13 +485,41 @@ export function getCompanionCandidates(guides: Guide[], primaryGuideId: string):
   return guides.filter((g) => g.id !== primaryGuideId);
 }
 
+export function normalizeDisabledPrivateRoutes(raw?: unknown): PrivateGuideRouteType[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<PrivateGuideRouteType>();
+  for (const item of raw) {
+    if (isValidPrivateGuideRouteType(item)) {
+      seen.add(item);
+    }
+  }
+  return Array.from(seen);
+}
+
+export function getEnabledPrivateGuideRoutes(
+  guide?: Pick<Guide, 'disabledPrivateRoutes'> | null
+): typeof PRIVATE_GUIDE_ROUTES {
+  const disabled = new Set(normalizeDisabledPrivateRoutes(guide?.disabledPrivateRoutes));
+  return PRIVATE_GUIDE_ROUTES.filter((r) => !disabled.has(r.id));
+}
+
 export function getGuidePrivateRates(guide?: Pick<Guide, 'privateRates'> | null): GuidePrivateRates {
   return normalizeGuidePrivateRates(guide?.privateRates);
 }
 
-export function getGuideMinPrivateRateCOP(guide?: Pick<Guide, 'privateRates'> | null): number {
+export function getGuideMinPrivateRateCOP(
+  guide?: Pick<Guide, 'privateRates' | 'disabledPrivateRoutes' | 'customSpecialtyRates'> | null
+): number {
   const rates = getGuidePrivateRates(guide);
-  return Math.min(rates.volcan, rates.paramo, rates.nevado, rates.cascadas);
+  const enabledRoutes = getEnabledPrivateGuideRoutes(guide);
+  if (enabledRoutes.length > 0) {
+    return Math.min(...enabledRoutes.map((r) => rates[r.id]));
+  }
+  const extras = getGuideCustomSpecialtyRates(guide)
+    .map((e) => e.dailyRateCOP)
+    .filter((n) => n > 0);
+  if (extras.length > 0) return Math.min(...extras);
+  return 0;
 }
 
 export function isValidPrivateGuideRouteType(value: unknown): value is PrivateGuideRouteType {
@@ -503,7 +531,7 @@ export function getPrivateGuideRouteLabel(routeType: PrivateGuideRouteType): str
 }
 
 export function calculatePrivateGuidePricing(input: {
-  guide?: Pick<Guide, 'privateRates' | 'customSpecialtyRates'> | null;
+  guide?: Pick<Guide, 'privateRates' | 'customSpecialtyRates' | 'disabledPrivateRoutes'> | null;
   routeType: PrivateGuideRouteType;
   days: number;
   selectedAddonIds?: string[];
@@ -525,8 +553,15 @@ export function calculatePrivateGuidePricing(input: {
   totalCOP: number;
 } {
   const rates = getGuidePrivateRates(input.guide);
+  const enabledRoutes = getEnabledPrivateGuideRoutes(input.guide);
   const safeDays = Math.max(1, Math.min(15, Math.floor(Number(input.days) || 1)));
-  const dailyRateCOP = rates[input.routeType] ?? DEFAULT_GUIDE_PRIVATE_RATES.volcan;
+  const isRequestedEnabled = enabledRoutes.some((r) => r.id === input.routeType);
+  const dailyRateCOP =
+    enabledRoutes.length === 0
+      ? 0
+      : isRequestedEnabled
+      ? rates[input.routeType] ?? DEFAULT_GUIDE_PRIVATE_RATES.volcan
+      : rates[enabledRoutes[0].id] ?? DEFAULT_GUIDE_PRIVATE_RATES.volcan;
 
   const availableAddons = getGuideCustomSpecialtyRates(input.guide);
   const selectedIds = new Set(

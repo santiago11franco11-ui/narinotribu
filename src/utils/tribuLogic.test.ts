@@ -3690,3 +3690,52 @@ test('forbidden brand phrase helpers detect and strip Nariño Travels variants w
   assert.equal(findForbiddenBrandPhraseInPayload({ img: 'data:image/png;base64,nariño travels' }), null);
 });
 
+import {
+  getEnabledPrivateGuideRoutes,
+  getGuideMinPrivateRateCOP,
+  normalizeDisabledPrivateRoutes,
+} from './tribuLogic';
+
+test('removable fixed private guide routes filter enabled routes and adjust minimum and pricing cleanly', () => {
+  assert.deepEqual(
+    normalizeDisabledPrivateRoutes(['volcan', 'invalid', 'volcan', 'cascadas']),
+    ['volcan', 'cascadas']
+  );
+
+  const guideSomeRemoved = {
+    privateRates: { volcan: 280000, paramo: 220000, nevado: 360000, cascadas: 150000 },
+    disabledPrivateRoutes: normalizeDisabledPrivateRoutes(['volcan', 'cascadas']),
+    customSpecialtyRates: [{ id: 'spec-bilingue', label: 'Bilingüe', dailyRateCOP: 40000 }],
+  };
+  assert.deepEqual(
+    getEnabledPrivateGuideRoutes(guideSomeRemoved).map((r) => r.id),
+    ['paramo', 'nevado']
+  );
+  assert.equal(getGuideMinPrivateRateCOP(guideSomeRemoved), 220000);
+
+  const pricingFallback = calculatePrivateGuidePricing({
+    guide: guideSomeRemoved,
+    routeType: 'volcan',
+    days: 2,
+    selectedAddonIds: ['spec-bilingue'],
+  });
+  assert.equal(pricingFallback.dailyRateCOP, 220000);
+  assert.equal(pricingFallback.totalCOP, (220000 + 40000) * 2);
+
+  const guideAllRemoved = {
+    ...guideSomeRemoved,
+    disabledPrivateRoutes: normalizeDisabledPrivateRoutes(['volcan', 'paramo', 'nevado', 'cascadas']),
+  };
+  assert.equal(getEnabledPrivateGuideRoutes(guideAllRemoved).length, 0);
+  assert.equal(getGuideMinPrivateRateCOP(guideAllRemoved), 40000);
+  const pricingAllRemoved = calculatePrivateGuidePricing({
+    guide: guideAllRemoved,
+    routeType: 'volcan',
+    days: 1,
+    selectedAddonIds: ['spec-bilingue'],
+  });
+  assert.equal(pricingAllRemoved.dailyRateCOP, 0);
+  assert.equal(pricingAllRemoved.totalCOP, 40000);
+});
+
+
