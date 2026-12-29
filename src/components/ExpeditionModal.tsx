@@ -75,6 +75,7 @@ import {
   CANCELLATION_POLICY_SUMMARY,
   DOCUMENT_TYPES,
   findDuplicateTravelerDocumentsInDeparture,
+  findDuplicateTravelerDocumentsInList,
   findDuplicateTravelerEmailsInDeparture,
   findExistingSelfReservationInDeparture,
   formatCOP,
@@ -261,6 +262,7 @@ export function ExpeditionModal({
   travelersRef.current = travelers;
   const [lookupBusyIndex, setLookupBusyIndex] = useState<number | null>(null);
   const [lookupMessageByIdx, setLookupMessageByIdx] = useState<Record<number, string>>({});
+  const [serverExistingSelfCode, setServerExistingSelfCode] = useState<string | null>(null);
   const [consentViewer, setConsentViewer] = useState<{ idx: number; mode: 'minor' | 'adult' } | null>(null);
   const lookupTimersRef = useRef<Record<number, number>>({});
   const [receiptUrl, setReceiptUrl] = useState('');
@@ -328,6 +330,52 @@ export function ExpeditionModal({
     );
   }, [expedition?.id, expedition?.dateISO, selectedDeparture?.id, selectedDeparture?.dateISO, user?.id, user?.documentId, user?.email, userReservations]);
 
+  const existingSelfCode = existingSelfReservation?.code || serverExistingSelfCode || null;
+  const hasExistingSelfBooking = Boolean(existingSelfCode);
+
+  // Live server verification so stale client state or a reservation placed from ANOTHER account
+  // still immediately blocks "Para mí" and enables only "Para otra persona".
+  useEffect(() => {
+    const userDocId = user?.documentId || '';
+    const userDocKey = normalizeDocumentIdKey(userDocId);
+    if (!expedition || !user || userDocKey.length < 5) {
+      setServerExistingSelfCode(null);
+      return;
+    }
+    if (existingSelfReservation) {
+      setServerExistingSelfCode(existingSelfReservation.code);
+      return;
+    }
+    let cancelled = false;
+    setServerExistingSelfCode(null);
+    tribuApi
+      .lookupTravelerByDocument(userDocId, {
+        expeditionId: expedition.id,
+        departureId: selectedDeparture?.id,
+        departureDateISO: selectedDeparture?.dateISO || expedition.dateISO,
+      })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.alreadyRegisteredInEvent) {
+          setServerExistingSelfCode(res.existingReservationCode || 'existente');
+        }
+      })
+      .catch(() => {
+        // Keep client-side check if lookup fails transiently; backend still enforces on submit.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    expedition?.id,
+    expedition?.dateISO,
+    selectedDeparture?.id,
+    selectedDeparture?.dateISO,
+    user?.id,
+    user?.documentId,
+    existingSelfReservation?.id,
+  ]);
+
   // Reset booking state when switching expeditions
   useEffect(() => {
     if (!expedition) return;
@@ -379,16 +427,19 @@ export function ExpeditionModal({
     );
   }, [selectedDeparture?.id]);
 
-  // If the signed-in user already owns a spot in this departure, block "Para mí" and switch to "Para otra persona"
+  // If the signed-in user already owns a spot in this departure (same or another account),
+  // block "Para mí" and force switch to "Para otra persona".
   useEffect(() => {
-    if (!expedition || !existingSelfReservation || bookingFor !== 'self') return;
+    if (!expedition || !hasExistingSelfBooking || bookingFor !== 'self') return;
     setBookingFor('other');
+    setErrors({});
+    setLookupMessageByIdx({});
     setTravelers((prev) => {
       const next = [...prev];
       next[0] = createEmptyTraveler(undefined, defaultMealOption);
       return next;
     });
-  }, [expedition?.id, selectedDeparture?.id, existingSelfReservation?.id, bookingFor, defaultMealOption]);
+  }, [expedition?.id, selectedDeparture?.id, hasExistingSelfBooking, existingSelfCode, bookingFor, defaultMealOption]);
 
   // Clamp spots when switching dates or if availableSpots drops
   useEffect(() => {
@@ -535,7 +586,7 @@ export function ExpeditionModal({
     : effectiveUnitPriceCOP;
 
   const handleSwitchBookingFor = (nextMode: BookingForType) => {
-    if (nextMode === 'self' && existingSelfReservation) {
+    if (nextMode === 'self' && hasExistingSelfBooking) {
       return;
     }
     setBookingFor(nextMode);
@@ -562,7 +613,7 @@ export function ExpeditionModal({
   const handleApplyFoundProfile = (index: number) => {
     const target = travelersRef.current[index];
     const p = target?.pendingFoundProfile;
-    if (!p) return;
+    if (!p || target?.alreadyInEventCode) return;
 
     const derivedAge =
       calculateAgeFromBirthDate(p.birthDate) ??
@@ -719,12 +770,32 @@ export function ExpeditionModal({
       const res = await tribuApi.lookupTravelerByDocument(cleanDoc, {
         expeditionId: expedition.id,
         departureId: selectedDeparture?.id,
+        departureDateISO: selectedDeparture?.dateISO || expedition.dateISO,
       });
 
       const alreadyInEvent = Boolean(res.alreadyRegisteredInEvent);
       const existingCode = res.existingReservationCode;
 
-      if (res.found && res.profile) {
+      if (alreadyInEvent) {
+        setTravelers((prev) => {
+          const next = [...prev];
+          const curr = next[index] || createEmptyTraveler(undefined, defaultMealOption);
+          next[index] = {
+            ...curr,
+            pendingFoundProfile: null,
+            hasRegisteredConsent: false,
+            lockedFromSystem: false,
+            autoFilledFromSystem: false,
+            lookupStatus: 'idle',
+            alreadyInEventCode: existingCode || 'existente',
+          };
+          return next;
+        });
+        setLookupMessageByIdx((prev) => ({
+          ...prev,
+          [index]: `Ya inscrito en este evento (${existingCode || 'existente'}) · Solo se permite 1 cupo por persona. Usa los datos de otra persona.`,
+        }));
+      } else if (res.found && res.profile) {
         const p = res.profile;
         const hasConsent = Boolean(p.hasRegisteredConsent);
         setTravelers((prev) => {
@@ -734,7 +805,7 @@ export function ExpeditionModal({
             ...curr,
             pendingFoundProfile: p,
             lookupStatus: hasConsent ? 'found_with_consent' : 'found_without_consent',
-            alreadyInEventCode: alreadyInEvent ? existingCode || 'existente' : undefined,
+            alreadyInEventCode: undefined,
           };
           return next;
         });
@@ -752,7 +823,7 @@ export function ExpeditionModal({
             hasRegisteredConsent: false,
             lockedFromSystem: false,
             lookupStatus: 'not_found',
-            alreadyInEventCode: alreadyInEvent ? existingCode || 'existente' : undefined,
+            alreadyInEventCode: undefined,
             autoFilledFromSystem: false,
           };
           return next;
@@ -861,6 +932,40 @@ export function ExpeditionModal({
         lookupTimersRef.current[index] = window.setTimeout(() => {
           void triggerTravelerLookup(index, rawDoc);
         }, 450);
+      }
+    }
+
+    if (field === 'email') {
+      const cleanEmail = String(value || '').trim().toLowerCase();
+      const targetIsMinor = travelersRef.current[index]?.isMinor;
+      if (cleanEmail && !targetIsMinor && cleanEmail.includes('@')) {
+        const dupIdxInList = travelersRef.current.findIndex(
+          (t, i) =>
+            i !== index &&
+            !t.isMinor &&
+            String(t.email || '').trim().toLowerCase() === cleanEmail
+        );
+        if (dupIdxInList !== -1) {
+          setErrors((prev) => ({
+            ...prev,
+            [`traveler_${index}_email`]: `Este correo está repetido con el cupo ${dupIdxInList + 1}. Usa el correo propio de cada participante.`,
+          }));
+          return;
+        }
+        const dupEmailInEvent = findDuplicateTravelerEmailsInDeparture(
+          [{ email: cleanEmail, isMinor: false }],
+          userReservations,
+          expedition.id,
+          selectedDeparture?.id,
+          selectedDeparture?.dateISO || expedition.dateISO
+        );
+        if (dupEmailInEvent.length > 0) {
+          setErrors((prev) => ({
+            ...prev,
+            [`traveler_${index}_email`]: `Este correo ya está inscrito en este evento (${dupEmailInEvent[0].existingReservationCode}). Usa el correo propio de cada participante.`,
+          }));
+          return;
+        }
       }
     }
 
@@ -1189,10 +1294,10 @@ export function ExpeditionModal({
       return;
     }
 
-    if (bookingFor === 'self' && existingSelfReservation) {
+    if (bookingFor === 'self' && hasExistingSelfBooking) {
       setBookingFor('other');
       setErrors({
-        general: `Ya tienes tu cupo reservado para esta salida (${existingSelfReservation.code}). Usa la opción «Para otra persona» para inscribir a un acompañante.`,
+        general: `Ya tienes tu cupo reservado para esta salida (${existingSelfCode}). Usa la opción «Para otra persona» para inscribir a un acompañante.`,
       });
       return;
     }
@@ -2141,22 +2246,22 @@ export function ExpeditionModal({
                             type="button"
                             data-testid="booking-for-self"
                             aria-pressed={bookingFor === 'self'}
-                            disabled={Boolean(existingSelfReservation)}
+                            disabled={hasExistingSelfBooking}
                             title={
-                              existingSelfReservation
-                                ? `Ya tienes tu cupo reservado en esta salida (${existingSelfReservation.code}). Usa «Para otra persona».`
+                              hasExistingSelfBooking
+                                ? `Ya tienes tu cupo reservado en esta salida (${existingSelfCode}). Usa «Para otra persona».`
                                 : undefined
                             }
                             onClick={() => handleSwitchBookingFor('self')}
                             className={`py-2 px-3 rounded-lg border text-xs font-semibold transition-colors ${
-                              existingSelfReservation
+                              hasExistingSelfBooking
                                 ? 'border-[#F3EFE6]/10 bg-[#121715]/60 text-[#6F7A74] opacity-55 cursor-not-allowed'
                                 : bookingFor === 'self'
                                 ? 'border-[#D99B26] bg-[#D99B26]/15 text-[#EAB344]'
                                 : 'border-[#F3EFE6]/15 bg-[#121715] text-[#9AA59F] hover:text-[#F3EFE6]'
                             }`}
                           >
-                            {existingSelfReservation ? 'Para mí (ya inscrito)' : 'Para mí'}
+                            {hasExistingSelfBooking ? 'Para mí (ya inscrito)' : 'Para mí'}
                           </button>
                           <button
                             type="button"
@@ -2172,7 +2277,7 @@ export function ExpeditionModal({
                             Para otra persona
                           </button>
                         </div>
-                        {existingSelfReservation && (
+                        {hasExistingSelfBooking && (
                           <div
                             role="note"
                             data-testid="self-booking-locked-notice"
@@ -2182,7 +2287,7 @@ export function ExpeditionModal({
                             <span>
                               Ya tienes tu cupo reservado para esta salida (
                               <strong className="font-mono text-[#F3EFE6]">
-                                {existingSelfReservation.code}
+                                {existingSelfCode}
                               </strong>
                               ). Solo se permite <strong>1 cupo por persona registrada</strong> en
                               cada evento. Si deseas inscribir a alguien más, usa{' '}
@@ -2221,7 +2326,7 @@ export function ExpeditionModal({
                                   : 'Descuento exclusivo aplicado automáticamente a tu cupo principal en tu primera salida con la tribu.'}
                               </p>
                             </div>
-                          ) : existingSelfReservation ? (
+                          ) : hasExistingSelfBooking ? (
                             <p className="text-[11px] text-[#EAB344] leading-relaxed">
                               Tienes un bono de primer viaje, pero solo aplica a tu cupo principal y
                               ya estás inscrito en esta salida.
@@ -2782,8 +2887,9 @@ export function ExpeditionModal({
                                   </button>
                                 </div>
 
-                                {/* Explicit confirmation card when cédula is FOUND in the system */}
+                                {/* Explicit confirmation card when cédula is FOUND in the system and NOT already booked */}
                                 {!errors[`traveler_${idx}_documentId`] &&
+                                  !traveler.alreadyInEventCode &&
                                   traveler.pendingFoundProfile && (
                                     <div
                                       data-testid={`traveler-found-fill-banner-${idx}`}
@@ -2817,7 +2923,22 @@ export function ExpeditionModal({
                                 {/* Clear notice when cédula is NOT found in the system */}
                                 {!errors[`traveler_${idx}_documentId`] &&
                                   !traveler.pendingFoundProfile &&
-                                  (traveler.hasRegisteredConsent ? (
+                                  (traveler.alreadyInEventCode ? (
+                                    <p
+                                      role="alert"
+                                      data-testid={`traveler-already-registered-badge-${idx}`}
+                                      className="text-[11px] text-red-400 flex items-start gap-1.5 leading-relaxed"
+                                    >
+                                      <AlertTriangle
+                                        className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                                        aria-hidden="true"
+                                      />
+                                      <span>
+                                        {lookupMessageByIdx[idx] ||
+                                          `Este documento ya está inscrito en este evento (${traveler.alreadyInEventCode}). Usa los datos de otra persona.`}
+                                      </span>
+                                    </p>
+                                  ) : traveler.hasRegisteredConsent ? (
                                     <p
                                       data-testid={`traveler-autofill-badge-${idx}`}
                                       className="text-[11px] text-[#3E9E6E] flex items-center gap-1"
@@ -3974,19 +4095,43 @@ export function ExpeditionModal({
                               </p>
                             )}
 
-                            <button
-                              type="submit"
-                              data-testid="confirm-reservation-submit"
-                              data-cursor-fx="fire"
-                              disabled={submitting || receiptUploading}
-                              className="w-full py-3 px-4 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-sm font-semibold hover:bg-[#EAB344] disabled:opacity-60 transition-colors"
-                            >
-                              {submitting
-                                ? 'Generando pase QR...'
-                                : receiptUploading
-                                ? 'Subiendo foto del comprobante...'
-                                : 'Confirmar reserva y generar QR'}
-                            </button>
+                            {(() => {
+                              const intraDocDups = findDuplicateTravelerDocumentsInList(travelers);
+                              const hasBlockedParticipant =
+                                (bookingFor === 'self' && hasExistingSelfBooking) ||
+                                travelers.some((t) => Boolean(t.alreadyInEventCode)) ||
+                                Object.keys(intraDocDups).length > 0;
+                              return (
+                                <>
+                                  {hasBlockedParticipant && (
+                                    <p
+                                      role="alert"
+                                      data-testid="reservation-duplicate-blocked-note"
+                                      className="text-xs text-[#EAB344] bg-[#D99B26]/12 border border-[#D99B26]/45 rounded-lg px-3.5 py-2.5 leading-relaxed"
+                                    >
+                                      Hay un participante ya inscrito o con documento repetido en
+                                      este evento. Usa los datos de otra persona para habilitar el
+                                      botón de reserva.
+                                    </p>
+                                  )}
+                                  <button
+                                    type="submit"
+                                    data-testid="confirm-reservation-submit"
+                                    data-cursor-fx="fire"
+                                    disabled={submitting || receiptUploading || hasBlockedParticipant}
+                                    className="w-full py-3 px-4 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-sm font-semibold hover:bg-[#EAB344] disabled:opacity-55 disabled:cursor-not-allowed transition-colors"
+                                  >
+                                    {submitting
+                                      ? 'Generando pase QR...'
+                                      : receiptUploading
+                                      ? 'Subiendo foto del comprobante...'
+                                      : hasBlockedParticipant
+                                      ? 'Participante ya registrado en este evento'
+                                      : 'Confirmar reserva y generar QR'}
+                                  </button>
+                                </>
+                              );
+                            })()}
                           </>
                         );
                       })()}

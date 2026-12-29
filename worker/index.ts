@@ -1474,7 +1474,8 @@ export default {
         return json({
           ok: true,
           mode: 'cloudflare-worker',
-          receiptVerifierVersion: '2026-12-28-v3',
+          receiptVerifierVersion: '2026-12-28-v4',
+          bookingRulesVersion: 'single-cupo-strict-v4',
           geminiConfigured: Boolean(String(env.GEMINI_API_KEY || '').trim()),
           storage: env.DB ? 'd1' : 'memory',
           mediaStorage: env.MEDIA ? 'r2' : env.DB ? 'd1-fallback' : 'none',
@@ -1932,6 +1933,7 @@ export default {
         if (!key) return json({ found: false, profile: null });
         const expId = url.searchParams.get('expeditionId') || '';
         const depId = url.searchParams.get('departureId') || '';
+        const depDateISO = url.searchParams.get('departureDateISO') || '';
 
         const matchUser = db.users.find((u) => normalizeDocumentIdKey(u.documentId) === key);
         const matchGuest = db.guestConsents.find(
@@ -1941,7 +1943,7 @@ export default {
           ? db.reservations.find(
               (r) =>
                 r.status !== 'Cancelada' &&
-                isSameExpeditionDeparture(r, expId, depId || undefined) &&
+                isSameExpeditionDeparture(r, expId, depId || undefined, depDateISO || undefined) &&
                 (normalizeDocumentIdKey(r.documentId) === key ||
                   (r.travelers || []).some((t) => normalizeDocumentIdKey(t.documentId) === key))
             )

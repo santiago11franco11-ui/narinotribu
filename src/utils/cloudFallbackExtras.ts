@@ -287,6 +287,7 @@ export async function handleStaticCloudExtraRequest(
     const normKey = normalizeDocumentIdKey(rawDoc);
     const expeditionId = params.get('expeditionId') || '';
     const departureId = params.get('departureId') || '';
+    const departureDateISO = params.get('departureDateISO') || '';
     if (!normKey || !auth.currentUser) {
       return ok({ found: false, profile: null, alreadyRegisteredInEvent: false, ownedByOtherAccount: false });
     }
@@ -301,7 +302,14 @@ export async function handleStaticCloudExtraRequest(
         const opSelf = await loadOperationalCloudState({ isAdmin: false, uid: auth.currentUser.uid });
         const matched = opSelf.reservations.find((r) => {
           if (r.expeditionId !== expeditionId || r.status === 'Cancelada') return false;
-          if (departureId && r.departureId && r.departureId !== departureId) return false;
+          if (
+            departureId &&
+            r.departureId &&
+            r.departureId !== departureId &&
+            !(departureDateISO && r.departureDateISO && r.departureDateISO === departureDateISO)
+          ) {
+            return false;
+          }
           if (normalizeDocumentIdKey(r.documentId || '') === normKey) return true;
           return (r.travelers || []).some(
             (t) => normalizeDocumentIdKey(t.documentId || '') === normKey
@@ -347,23 +355,32 @@ export async function handleStaticCloudExtraRequest(
       const matchedGuest = op.guestConsents.find(
         (g) => normalizeDocumentIdKey(g.documentKey || g.documentId || '') === normKey
       );
-      const alreadyRegisteredInEvent = Boolean(
-        expeditionId &&
-          op.reservations.some((r) => {
+      const matchedRes = expeditionId
+        ? op.reservations.find((r) => {
             if (r.expeditionId !== expeditionId || r.status === 'Cancelada') return false;
-            if (departureId && r.departureId && r.departureId !== departureId) return false;
+            if (
+              departureId &&
+              r.departureId &&
+              r.departureId !== departureId &&
+              !(departureDateISO && r.departureDateISO && r.departureDateISO === departureDateISO)
+            ) {
+              return false;
+            }
             if (normalizeDocumentIdKey(r.documentId || '') === normKey) return true;
             return (r.travelers || []).some(
               (t) => normalizeDocumentIdKey(t.documentId || '') === normKey
             );
           })
-      );
+        : undefined;
+      const alreadyRegisteredInEvent = Boolean(matchedRes);
+      const existingReservationCode = matchedRes?.code;
       if (matchedUser) {
         return ok({
           found: true,
           source: 'user',
           profile: matchedUser,
           alreadyRegisteredInEvent,
+          existingReservationCode,
           ownedByOtherAccount: false,
         });
       }
@@ -373,10 +390,17 @@ export async function handleStaticCloudExtraRequest(
           source: 'guest',
           profile: matchedGuest,
           alreadyRegisteredInEvent,
+          existingReservationCode,
           ownedByOtherAccount: false,
         });
       }
-      return ok({ found: false, profile: null, alreadyRegisteredInEvent, ownedByOtherAccount: false });
+      return ok({
+        found: false,
+        profile: null,
+        alreadyRegisteredInEvent,
+        existingReservationCode,
+        ownedByOtherAccount: false,
+      });
     }
     return ok({ found: false, profile: null, alreadyRegisteredInEvent: false, ownedByOtherAccount: false });
   }

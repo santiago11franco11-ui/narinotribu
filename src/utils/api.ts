@@ -308,11 +308,17 @@ export const tribuApi = {
 
   lookupTravelerByDocument: (
     documentId: string,
-    opts?: { expeditionId?: string; departureId?: string; mode?: 'booking' | 'claim' }
+    opts?: {
+      expeditionId?: string;
+      departureId?: string;
+      departureDateISO?: string;
+      mode?: 'booking' | 'claim';
+    }
   ) => {
     const params = new URLSearchParams({ documentId });
     if (opts?.expeditionId) params.set('expeditionId', opts.expeditionId);
     if (opts?.departureId) params.set('departureId', opts.departureId);
+    if (opts?.departureDateISO) params.set('departureDateISO', opts.departureDateISO);
     if (opts?.mode) params.set('mode', opts.mode);
     return request<{
       found: boolean;

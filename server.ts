@@ -2525,6 +2525,7 @@ async function startServer() {
 
     const expeditionId = String(req.query.expeditionId || '').trim();
     const departureId = String(req.query.departureId || '').trim();
+    const departureDateISO = String(req.query.departureDateISO || '').trim();
     let alreadyRegisteredInEvent = false;
     let existingReservationCode: string | undefined;
 
@@ -2541,7 +2542,7 @@ async function startServer() {
           db.reservations,
           targetExp.id,
           targetDep?.id || departureId || undefined,
-          targetDep?.dateISO
+          targetDep?.dateISO || departureDateISO || undefined
         );
         if (dupMatches.length > 0) {
           alreadyRegisteredInEvent = true;
