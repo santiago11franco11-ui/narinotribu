@@ -57,6 +57,7 @@ import {
   findDuplicateTravelerDocumentsInDeparture,
   findDuplicateTravelerEmailsInDeparture,
   findExistingSelfReservationInDeparture,
+  findForbiddenBrandPhraseInPayload,
   findTravelerProfileByDocumentId,
   formatCOP,
   formatDateISOToSpanishLabel,
@@ -1106,6 +1107,44 @@ async function startServer() {
       console.log('[Postgres] Initialized database from local snapshot.');
     }
   }
+
+  // Serve dynamic site favicon from uploaded brand logo
+  const handleFaviconRequest = (_req: express.Request, res: express.Response) => {
+    const DEFAULT_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#181F1C" stroke="#D99B26" stroke-opacity="0.6"/><path d="M6 22L14 10L19 18L22 14L26 22H6Z" fill="#D99B26"/><circle cx="22.5" cy="9.5" r="2.2" fill="#3E9E6E"/></svg>`;
+    const logoUrl = String(db.siteConfig?.logoUrl || '').trim();
+    if (logoUrl.startsWith('/uploads/')) {
+      const filename = path.basename(decodeURIComponent(logoUrl.slice('/uploads/'.length).split('?')[0]));
+      const diskPath = path.join(UPLOADS_DIR, filename);
+      if (fs.existsSync(diskPath)) {
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        return res.sendFile(diskPath);
+      }
+    } else if (logoUrl.startsWith('data:image/')) {
+      const m = logoUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+      if (m) {
+        res.setHeader('Content-Type', m[1]);
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        return res.send(Buffer.from(m[2], 'base64'));
+      }
+    } else if (/^https?:\/\//i.test(logoUrl)) {
+      return res.redirect(302, logoUrl);
+    }
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.send(DEFAULT_FAVICON_SVG);
+  };
+  app.get(['/favicon.ico', '/favicon.png', '/api/favicon'], handleFaviconRequest);
+
+  // Block forbidden brand phrase across all state-changing API payloads
+  app.use('/api', (req, res, next) => {
+    if (['POST', 'PUT', 'PATCH'].includes(req.method) && req.body) {
+      const forbiddenMsg = findForbiddenBrandPhraseInPayload(req.body);
+      if (forbiddenMsg) {
+        return res.status(400).json({ message: forbiddenMsg });
+      }
+    }
+    return next();
+  });
 
   // CSRF defense for state-changing API requests
   app.use('/api', (req, res, next) => {

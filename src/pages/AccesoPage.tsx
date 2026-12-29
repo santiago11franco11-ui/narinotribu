@@ -943,17 +943,6 @@ export function AccesoPage({
                 : 'Crear cuenta en la Tribu'}
             </button>
           </form>
-
-          <div className="pt-4 border-t border-[#F3EFE6]/10">
-            <button
-              type="button"
-              onClick={() => onNavigate('/admin')}
-              className="w-full py-2 px-4 rounded-lg text-xs font-mono text-[#9AA59F] hover:text-[#EAB344] transition-colors flex items-center justify-center gap-1.5"
-            >
-              <Shield className="w-3.5 h-3.5" aria-hidden="true" />
-              Acceso Administrador
-            </button>
-          </div>
         </div>
       </div>
     </div>

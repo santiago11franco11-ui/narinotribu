@@ -3673,3 +3673,20 @@ test('single-cupo enforcement strips doc prefixes and blocks repeat bookings by 
     1
   );
 });
+
+import {
+  containsForbiddenBrandPhrase,
+  findForbiddenBrandPhraseInPayload,
+  stripForbiddenBrandPhrase,
+} from './tribuLogic';
+
+test('forbidden brand phrase helpers detect and strip Nariño Travels variants while ignoring passwords and data URLs', () => {
+  assert.equal(containsForbiddenBrandPhrase('Viaja con Nariño Travels hoy'), true);
+  assert.equal(containsForbiddenBrandPhrase('narino_travels'), true);
+  assert.equal(containsForbiddenBrandPhrase('Nariño Tribu'), false);
+  assert.equal(stripForbiddenBrandPhrase('Hola Nariño Travels!'), 'Hola !');
+  assert.ok(findForbiddenBrandPhraseInPayload({ nested: [{ title: 'nariño travels' }] }));
+  assert.equal(findForbiddenBrandPhraseInPayload({ password: 'nariño travels' }), null);
+  assert.equal(findForbiddenBrandPhraseInPayload({ img: 'data:image/png;base64,nariño travels' }), null);
+});
+

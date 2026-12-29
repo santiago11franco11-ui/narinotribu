@@ -64,6 +64,7 @@ import {
   findDuplicateTravelerDocumentsInList,
   findDuplicateTravelerEmailsInDeparture,
   findExistingSelfReservationInDeparture,
+  findForbiddenBrandPhraseInPayload,
   formatDateISOToSpanishLabel,
   getExpeditionDepartures,
   isSameExpeditionDeparture,
@@ -1373,9 +1374,77 @@ export default {
       return serveUpload(filename, env);
     }
 
+    // Serve dynamic site favicon from uploaded brand logo (R2/D1)
+    if (
+      (path === '/favicon.ico' || path === '/favicon.png' || path === '/api/favicon') &&
+      (method === 'GET' || method === 'HEAD')
+    ) {
+      const DEFAULT_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#181F1C" stroke="#D99B26" stroke-opacity="0.6"/><path d="M6 22L14 10L19 18L22 14L26 22H6Z" fill="#D99B26"/><circle cx="22.5" cy="9.5" r="2.2" fill="#3E9E6E"/></svg>`;
+      try {
+        const dbForFav = await loadState(env);
+        const logoUrl = String(dbForFav.siteConfig?.logoUrl || '').trim();
+        if (logoUrl.startsWith('/uploads/')) {
+          const filename = decodeURIComponent(logoUrl.slice('/uploads/'.length).split('?')[0]);
+          const logoRes = await serveUpload(filename, env);
+          if (logoRes.ok) {
+            const headers = new Headers(logoRes.headers);
+            headers.set('Cache-Control', 'public, max-age=300');
+            return new Response(logoRes.body, { status: 200, headers });
+          }
+        } else if (logoUrl.startsWith('data:image/')) {
+          const m = logoUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+          if (m) {
+            const bytes = decodeBase64Data(m[2]);
+            if (bytes) {
+              return new Response(bytes.slice().buffer as ArrayBuffer, {
+                status: 200,
+                headers: {
+                  'Content-Type': m[1],
+                  'Cache-Control': 'public, max-age=300',
+                  'X-Content-Type-Options': 'nosniff',
+                },
+              });
+            }
+          }
+        } else if (/^https?:\/\//i.test(logoUrl)) {
+          return Response.redirect(logoUrl, 302);
+        }
+      } catch {
+        // Fall through to SVG fallback
+      }
+      return new Response(DEFAULT_FAVICON_SVG, {
+        status: 200,
+        headers: {
+          'Content-Type': 'image/svg+xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+        },
+      });
+    }
+
     // Everything outside /api/* goes to Cloudflare Workers Static Assets (dist/)
     if (!path.startsWith('/api/')) {
-      return env.ASSETS.fetch(request);
+      const assetRes = await env.ASSETS.fetch(request);
+      const ct = assetRes.headers.get('Content-Type') || '';
+      if (method === 'GET' && ct.includes('text/html')) {
+        try {
+          const dbForHtml = await loadState(env);
+          const logoVersion = encodeURIComponent(
+            String(dbForHtml.contentUpdatedAt || dbForHtml.siteConfig?.logoUrl || '1').slice(-18)
+          );
+          if (dbForHtml.siteConfig?.logoUrl) {
+            const html = (await assetRes.text()).replace(
+              /href="\/favicon\.png"/g,
+              `href="/favicon.png?v=${logoVersion}"`
+            );
+            const headers = new Headers(assetRes.headers);
+            headers.delete('content-length');
+            return new Response(html, { status: assetRes.status, headers });
+          }
+        } catch {
+          // Serve original HTML on error
+        }
+      }
+      return assetRes;
     }
 
     try {
@@ -1418,11 +1487,24 @@ export default {
         });
       }
 
+      // Scrub legacy forbidden brand phrase from loaded expeditions so old DB records never display it
+      for (const exp of db.expeditions) {
+        if (typeof exp.description === 'string' && /nari[ñn]o[\s._-]*travels/i.test(exp.description)) {
+          exp.description = exp.description.replace(/nari[ñn]o[\s._-]*travels/gi, 'Nariño Tribu');
+        }
+      }
+
       const session = await getSession(request, env, db);
       const body =
         method === 'POST' || method === 'PUT' || method === 'PATCH'
           ? await readJsonBody(request)
           : {};
+      if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
+        const forbiddenMsg = findForbiddenBrandPhraseInPayload(body);
+        if (forbiddenMsg) {
+          return fail(forbiddenMsg, 400);
+        }
+      }
       const secret = await getSessionSecret(env);
 
       // Bootstrap

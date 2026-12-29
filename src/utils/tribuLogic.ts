@@ -1596,6 +1596,62 @@ export function normalizeDocumentIdKey(documentId?: string | null): string {
   return compact.replace(/^(?:pasaporte|cedula|cc|ti|ce|rc|ppt|pep|nit)(?=\d)/, '');
 }
 
+export const FORBIDDEN_BRAND_PHRASE_MESSAGE =
+  'No está permitido escribir «Nariño Travels» en ninguna parte de la página.';
+
+const FORBIDDEN_BRAND_SKIP_KEYS = new Set([
+  'password',
+  'currentPassword',
+  'newPassword',
+  'confirmPassword',
+  'dataBase64',
+  'verifyDataBase64',
+  'signatureDataUrl',
+  'consentSignatureDataUrl',
+]);
+
+function normalizeForBrandCheck(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+export function containsForbiddenBrandPhrase(value?: string | null): boolean {
+  if (!value) return false;
+  const plain = normalizeForBrandCheck(String(value));
+  return /n\s*a\s*r\s*i\s*n\s*o[\s._-]*t\s*r\s*a\s*v\s*e\s*l\s*s/i.test(plain);
+}
+
+export function stripForbiddenBrandPhrase(value: string): string {
+  if (!value) return value;
+  const regex = /n\s*a\s*r\s*i\s*[ñn]\s*o[\s._-]*t\s*r\s*a\s*v\s*e\s*l\s*s/gi;
+  return value.replace(regex, '').replace(/ {2,}/g, ' ');
+}
+
+export function findForbiddenBrandPhraseInPayload(
+  value: unknown,
+  depth = 0
+): string | null {
+  if (depth > 8 || value === null || value === undefined) return null;
+  if (typeof value === 'string') {
+    if (value.length > 50_000 || value.startsWith('data:')) return null;
+    return containsForbiddenBrandPhrase(value) ? FORBIDDEN_BRAND_PHRASE_MESSAGE : null;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const hit = findForbiddenBrandPhraseInPayload(item, depth + 1);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  if (typeof value === 'object') {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (FORBIDDEN_BRAND_SKIP_KEYS.has(k)) continue;
+      const hit = findForbiddenBrandPhraseInPayload(v, depth + 1);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
 export function normalizeExpeditionMealConfig(
   mealEnabled?: unknown,
   mealOptions?: unknown

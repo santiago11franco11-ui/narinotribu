@@ -241,18 +241,20 @@ export function Navbar({
                 {item.label}
               </a>
             ))}
-            <a
-              href="/admin"
-              onClick={(e) => {
-                e.preventDefault();
-                handleNav('/admin');
-              }}
-              className={`block px-4 py-3 text-sm font-medium ${
-                currentPath === '/admin' ? 'bg-[#181F1C] text-[#3E9E6E]' : 'text-[#9AA59F]'
-              }`}
-            >
-              Panel Administrador
-            </a>
+            {user?.role === 'admin' && (
+              <a
+                href="/admin"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleNav('/admin');
+                }}
+                className={`block px-4 py-3 text-sm font-medium ${
+                  currentPath === '/admin' ? 'bg-[#181F1C] text-[#3E9E6E]' : 'text-[#9AA59F]'
+                }`}
+              >
+                Panel Administrador
+              </a>
+            )}
           </div>
           <div>
             <button

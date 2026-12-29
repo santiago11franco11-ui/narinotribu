@@ -67,6 +67,7 @@ import {
   findDuplicateTravelerDocumentsInList,
   findDuplicateTravelerEmailsInDeparture,
   findExistingSelfReservationInDeparture,
+  findForbiddenBrandPhraseInPayload,
   formatDateISOToSpanishLabel,
   getExpeditionDepartures,
   isValidPrivateGuideRouteType,
@@ -395,6 +396,13 @@ export async function handleStaticCloudRequest(
     status,
     data: { message, ...(errors ? { errors } : {}) },
   });
+
+  if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
+    const forbiddenMsg = findForbiddenBrandPhraseInPayload(body);
+    if (forbiddenMsg) {
+      return fail(forbiddenMsg, 400);
+    }
+  }
 
   // 1. Bootstrap (works logged out and logged in)
   if (path === '/api/bootstrap' && method === 'GET') {

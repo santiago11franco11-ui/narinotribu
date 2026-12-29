@@ -83,9 +83,12 @@ import { ROUTE_ANALYTICS_TITLES, startTrackedSession } from './utils/analyticsTr
 import { soundEngine } from './utils/soundEngine';
 import {
   calculateCartTotals,
+  containsForbiddenBrandPhrase,
+  FORBIDDEN_BRAND_PHRASE_MESSAGE,
   normalizeFirstTripDiscountPercent,
   shouldApplyPreFirstTripBonusMarkup,
   shouldRequireProfileConsent,
+  stripForbiddenBrandPhrase,
 } from './utils/tribuLogic';
 import type {
   CartItem,
@@ -201,49 +204,147 @@ export default function App() {
     userRef.current = user;
   }, [user]);
 
+  const [forbiddenBrandNotice, setForbiddenBrandNotice] = useState<string | null>(null);
+  const forbiddenNoticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const showNotice = () => {
+      setForbiddenBrandNotice(FORBIDDEN_BRAND_PHRASE_MESSAGE);
+      if (forbiddenNoticeTimerRef.current !== null) {
+        window.clearTimeout(forbiddenNoticeTimerRef.current);
+      }
+      forbiddenNoticeTimerRef.current = window.setTimeout(() => {
+        setForbiddenBrandNotice(null);
+        forbiddenNoticeTimerRef.current = null;
+      }, 3500);
+    };
+
+    const handleGlobalInput = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+        if (target.type === 'password' || target.type === 'file' || target.type === 'hidden') return;
+        const currentValue = target.value;
+        if (!containsForbiddenBrandPhrase(currentValue)) return;
+        const cleaned = stripForbiddenBrandPhrase(currentValue);
+        const proto =
+          target instanceof HTMLTextAreaElement
+            ? window.HTMLTextAreaElement.prototype
+            : window.HTMLInputElement.prototype;
+        const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+        if (nativeSetter) {
+          nativeSetter.call(target, cleaned);
+        } else {
+          target.value = cleaned;
+        }
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+        showNotice();
+      } else if (target instanceof HTMLElement && target.isContentEditable) {
+        const currentText = target.innerText || target.textContent || '';
+        if (!containsForbiddenBrandPhrase(currentText)) return;
+        target.textContent = stripForbiddenBrandPhrase(currentText);
+        showNotice();
+      }
+    };
+
+    document.addEventListener('input', handleGlobalInput, true);
+    return () => {
+      document.removeEventListener('input', handleGlobalInput, true);
+      if (forbiddenNoticeTimerRef.current !== null) {
+        window.clearTimeout(forbiddenNoticeTimerRef.current);
+      }
+    };
+  }, []);
+
   const resolvedBrandLogoUrl = useResolvedMediaUrl(siteConfig.logoUrl);
 
   useEffect(() => {
     const DEFAULT_FAVICON_SVG =
       "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23181F1C' stroke='%23D99B26' stroke-opacity='0.6'/%3E%3Cpath d='M6 22L14 10L19 18L22 14L26 22H6Z' fill='%23D99B26'/%3E%3Ccircle cx='22.5' cy='9.5' r='2.2' fill='%233E9E6E'/%3E%3C/svg%3E";
 
-    const applyFavicon = (href: string, isSvgFallback: boolean) => {
+    const inferIconType = (href: string): string | null => {
+      if (href.startsWith('data:image/svg+xml')) return 'image/svg+xml';
+      if (href.startsWith('data:image/png')) return 'image/png';
+      if (href.startsWith('data:image/webp')) return 'image/webp';
+      if (href.startsWith('data:image/jpeg') || href.startsWith('data:image/jpg')) return 'image/jpeg';
+      const cleanPath = href.split('?')[0].split('#')[0].toLowerCase();
+      if (cleanPath.endsWith('.svg')) return 'image/svg+xml';
+      if (cleanPath.endsWith('.png')) return 'image/png';
+      if (cleanPath.endsWith('.webp')) return 'image/webp';
+      if (cleanPath.endsWith('.jpg') || cleanPath.endsWith('.jpeg')) return 'image/jpeg';
+      if (cleanPath.endsWith('.ico')) return 'image/x-icon';
+      return null;
+    };
+
+    const withVersionParam = (href: string): string => {
+      if (!href || href.startsWith('data:') || href.startsWith('blob:')) return href;
+      const version = encodeURIComponent(String(siteConfig.logoUrl || '1').slice(-18));
+      return `${href}${href.includes('?') ? '&' : '?'}v=${version}`;
+    };
+
+    const applyFavicon = (href: string, explicitType?: string | null) => {
+      const finalHref = withVersionParam(href);
+      const mimeType = explicitType ?? inferIconType(href);
+      const existing = document.head.querySelectorAll(
+        'link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]'
+      );
+      existing.forEach((node) => node.remove());
+
       const rels = ['icon', 'shortcut icon', 'apple-touch-icon'];
       for (const rel of rels) {
-        let link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
-        if (!link) {
-          link = document.createElement('link');
-          link.rel = rel;
-          document.head.appendChild(link);
-        }
-        link.href = href;
-        if (isSvgFallback) {
-          link.type = 'image/svg+xml';
-        } else {
-          link.removeAttribute('type');
-        }
+        const link = document.createElement('link');
+        link.rel = rel;
+        link.href = finalHref;
+        if (mimeType) link.type = mimeType;
+        if (rel !== 'apple-touch-icon') link.setAttribute('sizes', 'any');
+        document.head.appendChild(link);
       }
     };
 
     if (!resolvedBrandLogoUrl) {
-      applyFavicon(DEFAULT_FAVICON_SVG, true);
+      applyFavicon(DEFAULT_FAVICON_SVG, 'image/svg+xml');
       return;
     }
 
     let cancelled = false;
     const probe = new Image();
+    if (/^https?:\/\//i.test(resolvedBrandLogoUrl) && !resolvedBrandLogoUrl.startsWith(window.location.origin)) {
+      probe.crossOrigin = 'anonymous';
+    }
     probe.onload = () => {
-      if (!cancelled) applyFavicon(resolvedBrandLogoUrl, false);
+      if (cancelled) return;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          const nw = probe.naturalWidth || 64;
+          const nh = probe.naturalHeight || 64;
+          const scale = Math.min(64 / nw, 64 / nh);
+          const drawW = nw * scale;
+          const drawH = nh * scale;
+          ctx.clearRect(0, 0, 64, 64);
+          ctx.drawImage(probe, (64 - drawW) / 2, (64 - drawH) / 2, drawW, drawH);
+          const pngDataUrl = canvas.toDataURL('image/png');
+          if (pngDataUrl.startsWith('data:image/png')) {
+            applyFavicon(pngDataUrl, 'image/png');
+            return;
+          }
+        }
+      } catch {
+        // Canvas tainted by CORS: fall through to direct URL
+      }
+      applyFavicon(resolvedBrandLogoUrl);
     };
     probe.onerror = () => {
-      if (!cancelled) applyFavicon(DEFAULT_FAVICON_SVG, true);
+      if (!cancelled) applyFavicon('/favicon.png', null);
     };
     probe.src = resolvedBrandLogoUrl;
 
     return () => {
       cancelled = true;
     };
-  }, [resolvedBrandLogoUrl]);
+  }, [resolvedBrandLogoUrl, siteConfig.logoUrl]);
 
   const hydrateServerFromCloudIfNeeded = useCallback(async (isAdminUser: boolean) => {
     if (!isAdminUser || hydratedOperationalFromCloudRef.current) return;
@@ -1202,13 +1303,27 @@ export default function App() {
             <button type="button" onClick={() => navigate('/acceso')} className="hover:text-[#EAB344]">
               Mi Tribu
             </button>
-            <span className="h-3.5 w-px bg-[#F3EFE6]/25" aria-hidden="true" />
-            <button type="button" onClick={() => navigate('/admin')} className="hover:text-[#EAB344]">
-              Administrador
-            </button>
+            {user?.role === 'admin' && (
+              <>
+                <span className="h-3.5 w-px bg-[#F3EFE6]/25" aria-hidden="true" />
+                <button type="button" onClick={() => navigate('/admin')} className="hover:text-[#EAB344]">
+                  Administrador
+                </button>
+              </>
+            )}
           </nav>
         </div>
       </footer>
+
+      {forbiddenBrandNotice && (
+        <div
+          role="alert"
+          data-testid="forbidden-brand-notice"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[150] max-w-md w-[calc(100%-2rem)] rounded-xl border border-red-400/50 bg-[#1B1212]/95 px-4 py-3 text-center text-xs font-medium text-red-200 shadow-2xl backdrop-blur-md"
+        >
+          {forbiddenBrandNotice}
+        </div>
+      )}
 
       {/* Global Interactive Overlays & Floating Controls */}
       <SoundDock
