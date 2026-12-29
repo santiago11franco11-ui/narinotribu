@@ -51,7 +51,7 @@ import {
   SEED_GUIDES,
   SEED_SITE_CONFIG,
 } from '../data/seedData';
-import type { CommunityPost, Product } from '../types/tribu';
+import type { CommunityPost, Product, Reservation } from '../types/tribu';
 
 const FIXTURE_PRODUCTS: Product[] = [
   {
@@ -3577,4 +3577,99 @@ test('applyDemoUserDefaultsPreservingCustom supplies realistic signature and pas
   assert.equal(getUserPurchaseConsentStatus(customizedDemo).canPurchase, true);
 });
 
+import {
+  findDuplicateTravelerEmailsInDeparture,
+  findExistingSelfReservationInDeparture,
+} from './tribuLogic';
 
+test('single-cupo enforcement strips doc prefixes and blocks repeat bookings by doc, email, or self account while allowing minors and unique companions', () => {
+  assert.equal(normalizeDocumentIdKey('CC 1.085.306.760'), '1085306760');
+  assert.equal(normalizeDocumentIdKey('C.C. 1085306760'), '1085306760');
+  assert.equal(normalizeDocumentIdKey('TI1085306760'), '1085306760');
+  assert.equal(normalizeDocumentIdKey('Pasaporte 1085306760'), '1085306760');
+
+  const reservations: Reservation[] = [
+    {
+      id: 'res-luis-1',
+      code: 'NT-H3GEB9',
+      expeditionId: 'exp-cascada',
+      expeditionTitle: 'Cascada del Refugio',
+      departureId: 'dep-1',
+      departureDateISO: '2026-02-14',
+      dateLabel: '14 Feb 2026',
+      meetingPoint: 'Pasto',
+      userId: 'user-luis',
+      bookingFor: 'other',
+      fullName: 'Luis Guerrero',
+      email: 'xplorasinfronteras@gmail.com',
+      documentId: 'CC 1.085.306.760',
+      emergencyPhone: '3101112233',
+      spots: 1,
+      travelers: [
+        {
+          fullName: 'Luis Guerrero',
+          documentId: 'CC 1.085.306.760',
+          age: 29,
+          gender: 'Masculino',
+          phone: '3101112233',
+          email: 'xplorasinfronteras@gmail.com',
+          nationality: 'Colombiana',
+        },
+      ],
+      totalCOP: 120000,
+      createdAt: '2026-12-28T10:00:00.000Z',
+      status: 'Pendiente de pago',
+      paymentStatus: 'Pendiente',
+    },
+  ];
+
+  // Even when booked under bookingFor: 'other', matching documentId with prefix or email blocks self re-booking
+  assert.equal(
+    findExistingSelfReservationInDeparture(
+      reservations,
+      { id: 'user-luis', email: 'otro@correo.co', documentId: '1085306760' },
+      'exp-cascada',
+      'dep-1',
+      '2026-02-14'
+    )?.code,
+    'NT-H3GEB9'
+  );
+  assert.equal(
+    findExistingSelfReservationInDeparture(
+      reservations,
+      { id: 'user-other', email: 'XPLORASINFRONTERAS@gmail.com', documentId: '9999999999' },
+      'exp-cascada',
+      'dep-1',
+      '2026-02-14'
+    )?.code,
+    'NT-H3GEB9'
+  );
+
+  // Duplicate doc with prefix blocked
+  assert.equal(
+    findDuplicateTravelerDocumentsInDeparture(
+      [{ documentId: '1085306760', fullName: 'Luis Guerrero' }],
+      reservations,
+      'exp-cascada',
+      'dep-1',
+      '2026-02-14'
+    ).length,
+    1
+  );
+
+  // Duplicate adult email blocked; minor with guardian email allowed; unique companion allowed
+  assert.equal(
+    findDuplicateTravelerEmailsInDeparture(
+      [
+        { email: 'xplorasinfronteras@gmail.com', isMinor: false },
+        { email: 'xplorasinfronteras@gmail.com', isMinor: true },
+        { email: 'amigo@correo.co', isMinor: false },
+      ],
+      reservations,
+      'exp-cascada',
+      'dep-1',
+      '2026-02-14'
+    ).length,
+    1
+  );
+});

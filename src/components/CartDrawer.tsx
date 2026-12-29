@@ -332,6 +332,7 @@ export function CartDrawer({
         paymentReceiptKind: 'image',
         paymentReceiptName: receiptName || undefined,
         receiptReference: receiptValidation?.referenceNumber || undefined,
+        receiptHash: receiptValidation?.receiptHash || undefined,
         items: items.map((i) => ({
           productId: i.productId,
           variant: i.variant,

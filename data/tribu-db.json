@@ -672,14 +672,22 @@
   "siteConfig": {
     "brandName": "Nariño Tribu",
     "logoUrl": "tribu-media://img_mxibqzfo_pi3fvn",
+    "adminWhatsapp": "+573162270717",
+    "firstTripDiscountPercent": 10,
     "backgroundPreset": "custom",
-    "backgroundPattern": "churos-ancestrales",
-    "backgroundPatternOpacity": 1,
     "customBgColor": "#0e1110",
     "backgroundMediaUrl": "tribu-media://img_mxic6hs8_llx7tx",
     "backgroundMediaType": "image",
     "backgroundOpacity": 0.25,
-    "firstTripDiscountPercent": 10,
+    "backgroundPattern": "churos-ancestrales",
+    "backgroundPatternOpacity": 1,
+    "audioTracks": [],
+    "guideSpecialties": [
+      "Alta Montaña",
+      "Aviturismo",
+      "Saberes Ancestrales",
+      "Botánica de Páramo"
+    ],
     "about": {
       "title": "Quiénes Somos",
       "subtitle": "Ecoturismo Ecuador Ipiales y Pasto, Nariño",
@@ -838,14 +846,6 @@
       "spreadsheetTitle": null,
       "lastSyncedAt": null
     },
-    "guideSpecialties": [
-      "Alta Montaña",
-      "Aviturismo",
-      "Saberes Ancestrales",
-      "Botánica de Páramo"
-    ],
-    "adminWhatsapp": "+573162270717",
-    "audioTracks": [],
     "archivedEventDatabaseIds": []
   },
   "adminAuth": {
@@ -866,6 +866,11 @@
   ],
   "adminEmails": [
     "santiago11franco11@gmail.com"
+  ],
+  "revokedAdminEmails": [
+    "qa-territorio@narinotribu.local",
+    "verify.admin@tribu.test",
+    "guia.verify@tribu.test"
   ],
   "securityNotifications": [],
   "staffAccessRequests": [],
@@ -1849,6 +1854,15 @@
       "visits": 1,
       "totalDurationSec": 8,
       "durationSamples": 1
+    },
+    {
+      "dateISO": "2026-12-28",
+      "entityType": "page",
+      "entityId": "/",
+      "entityTitle": "Inicio",
+      "visits": 0,
+      "totalDurationSec": 7,
+      "durationSamples": 3
     }
   ],
   "eventWhatsappDispatches": {},
@@ -1873,10 +1887,5 @@
     "purchaseCount": 1,
     "invoiceCount": 1
   },
-  "contentUpdatedAt": {},
-  "revokedAdminEmails": [
-    "qa-territorio@narinotribu.local",
-    "verify.admin@tribu.test",
-    "guia.verify@tribu.test"
-  ]
+  "contentUpdatedAt": {}
 }

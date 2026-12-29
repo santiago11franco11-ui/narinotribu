@@ -1588,10 +1588,12 @@ export function calculateAgeFromBirthDate(
 }
 
 export function normalizeDocumentIdKey(documentId?: string | null): string {
-  return String(documentId || '')
+  const compact = String(documentId || '')
     .trim()
     .toLowerCase()
     .replace(/[\s.-]+/g, '');
+  // Strip leading Colombian document-type prefixes when followed by digits (e.g. "CC 1085306760", "C.C. 1.085.306.760")
+  return compact.replace(/^(?:pasaporte|cedula|cc|ti|ce|rc|ppt|pep|nit)(?=\d)/, '');
 }
 
 export function normalizeExpeditionMealConfig(
@@ -2461,6 +2463,128 @@ export interface DuplicateEventTravelerMatch {
   existingReservationCode: string;
 }
 
+export function isSameExpeditionDeparture(
+  reservation: Pick<Reservation, 'expeditionId' | 'departureId' | 'departureDateISO'>,
+  expeditionId: string,
+  departureId?: string | null,
+  departureDateISO?: string | null
+): boolean {
+  if (reservation.expeditionId !== expeditionId) return false;
+  if (departureId && reservation.departureId && reservation.departureId === departureId) return true;
+  if (
+    departureDateISO &&
+    reservation.departureDateISO &&
+    reservation.departureDateISO === departureDateISO
+  ) {
+    return true;
+  }
+  if (!departureId && !departureDateISO) return true;
+  if (!reservation.departureId && !reservation.departureDateISO) return true;
+  return false;
+}
+
+export function findExistingSelfReservationInDeparture(
+  existingReservations: ReadonlyArray<Reservation>,
+  user: { id?: string | null; email?: string | null; documentId?: string | null },
+  expeditionId: string,
+  departureId?: string | null,
+  departureDateISO?: string | null,
+  excludeReservationId?: string | null
+): Reservation | null {
+  const userDocKey = normalizeDocumentIdKey(user.documentId);
+  const userEmail = String(user.email || '').trim().toLowerCase();
+
+  for (const r of existingReservations) {
+    if (r.status === 'Cancelada') continue;
+    if (excludeReservationId && r.id === excludeReservationId) continue;
+    if (!isSameExpeditionDeparture(r, expeditionId, departureId, departureDateISO)) continue;
+
+    if (userDocKey.length >= 5) {
+      if (normalizeDocumentIdKey(r.documentId) === userDocKey) return r;
+      if (
+        Array.isArray(r.travelers) &&
+        r.travelers.some((t) => normalizeDocumentIdKey(t.documentId) === userDocKey)
+      ) {
+        return r;
+      }
+    }
+
+    if (r.bookingFor !== 'other') {
+      if (user.id && r.userId && r.userId === user.id) return r;
+      if (userEmail && r.email && r.email.trim().toLowerCase() === userEmail) return r;
+    }
+
+    // Even when bookingFor === 'other', block if an adult entry reuses the user's own email
+    if (userEmail) {
+      if (Array.isArray(r.travelers) && r.travelers.length > 0) {
+        if (
+          r.travelers.some(
+            (t) => !t.isMinor && String(t.email || '').trim().toLowerCase() === userEmail
+          )
+        ) {
+          return r;
+        }
+      } else if (r.email && r.email.trim().toLowerCase() === userEmail) {
+        return r;
+      }
+    }
+  }
+  return null;
+}
+
+export interface DuplicateEventEmailMatch {
+  index: number;
+  email: string;
+  existingReservationCode: string;
+}
+
+export function findDuplicateTravelerEmailsInDeparture(
+  travelers: ReadonlyArray<{ email?: string; isMinor?: boolean }>,
+  existingReservations: ReadonlyArray<Reservation>,
+  expeditionId: string,
+  departureId?: string | null,
+  departureDateISO?: string | null,
+  excludeReservationId?: string | null
+): DuplicateEventEmailMatch[] {
+  const activeEmails = new Map<string, string>();
+  for (const r of existingReservations) {
+    if (r.status === 'Cancelada') continue;
+    if (excludeReservationId && r.id === excludeReservationId) continue;
+    if (!isSameExpeditionDeparture(r, expeditionId, departureId, departureDateISO)) continue;
+
+    const primaryIsMinor = Array.isArray(r.travelers) && r.travelers[0]?.isMinor === true;
+    const primaryEmail = String(r.email || '').trim().toLowerCase();
+    if (primaryEmail && !primaryIsMinor && !activeEmails.has(primaryEmail)) {
+      activeEmails.set(primaryEmail, r.code);
+    }
+    if (Array.isArray(r.travelers)) {
+      for (const t of r.travelers) {
+        if (t.isMinor) continue;
+        const e = String(t.email || '').trim().toLowerCase();
+        if (e && !activeEmails.has(e)) {
+          activeEmails.set(e, r.code);
+        }
+      }
+    }
+  }
+
+  const matches: DuplicateEventEmailMatch[] = [];
+  for (let i = 0; i < travelers.length; i++) {
+    if (travelers[i]?.isMinor) continue;
+    const e = String(travelers[i]?.email || '').trim().toLowerCase();
+    if (!e) continue;
+    const existingCode = activeEmails.get(e);
+    if (existingCode) {
+      matches.push({
+        index: i,
+        email: e,
+        existingReservationCode: existingCode,
+      });
+    }
+  }
+  return matches;
+}
+
 export function findDuplicateTravelerDocumentsInDeparture(
   travelers: ReadonlyArray<{ documentId?: string; fullName?: string }>,
   existingReservations: ReadonlyArray<Reservation>,
@@ -2473,14 +2597,7 @@ export function findDuplicateTravelerDocumentsInDeparture(
   for (const r of existingReservations) {
     if (r.status === 'Cancelada') continue;
     if (excludeReservationId && r.id === excludeReservationId) continue;
-    if (r.expeditionId !== expeditionId) continue;
-
-    const sameDeparture =
-      (departureId && r.departureId && r.departureId === departureId) ||
-      (departureDateISO && r.departureDateISO && r.departureDateISO === departureDateISO) ||
-      (!departureId && !departureDateISO) ||
-      (!r.departureId && !r.departureDateISO);
-    if (!sameDeparture) continue;
+    if (!isSameExpeditionDeparture(r, expeditionId, departureId, departureDateISO)) continue;
 
     const primaryKey = normalizeDocumentIdKey(r.documentId);
     if (primaryKey.length >= 5 && !activeDocs.has(primaryKey)) {

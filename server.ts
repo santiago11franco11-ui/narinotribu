@@ -55,6 +55,8 @@ import {
   DEFAULT_MINOR_MAX_AGE,
   findDuplicateProfileDocumentOwner,
   findDuplicateTravelerDocumentsInDeparture,
+  findDuplicateTravelerEmailsInDeparture,
+  findExistingSelfReservationInDeparture,
   findTravelerProfileByDocumentId,
   formatCOP,
   formatDateISOToSpanishLabel,
@@ -3428,22 +3430,16 @@ async function startServer() {
     }
 
     if (normalizedBookingFor === 'self') {
-      const existingSelf = db.reservations.find((r) => {
-        if (r.status === 'Cancelada' || r.expeditionId !== expedition.id) return false;
-        if (r.bookingFor === 'other') return false;
-        const sameDep =
-          (targetDeparture.id && r.departureId && r.departureId === targetDeparture.id) ||
-          (targetDeparture.dateISO && r.departureDateISO && r.departureDateISO === targetDeparture.dateISO) ||
-          (!targetDeparture.id && !targetDeparture.dateISO);
-        if (!sameDep) return false;
-        return (
-          r.userId === sessionUser.id ||
-          r.email.toLowerCase() === sessionUser.email.toLowerCase()
-        );
-      });
+      const existingSelf = findExistingSelfReservationInDeparture(
+        db.reservations,
+        sessionUser,
+        expedition.id,
+        targetDeparture.id,
+        targetDeparture.dateISO
+      );
       if (existingSelf) {
         return res.status(409).json({
-          message: `Ya tienes tu cupo reservado para esta salida (${existingSelf.code}). Usa la opción «Para otra persona» para inscribir a un acompañante.`,
+          message: `Ya tienes tu cupo reservado para esta salida (${existingSelf.code}). Solo se permite 1 cupo por persona registrada; usa «Para otra persona» con su propia cédula, correo y consentimiento.`,
         });
       }
     }
@@ -3459,11 +3455,31 @@ async function startServer() {
       const dupErrors: Record<string, string> = {};
       for (const m of departureDuplicates) {
         dupErrors[`traveler_${m.index}_documentId`] =
-          `Este documento ya está inscrito en esta fecha de salida (${m.existingReservationCode}). No se permiten registros repetidos en el mismo evento.`;
+          `Este documento ya está inscrito en esta fecha de salida (${m.existingReservationCode}). Solo se permite 1 cupo por persona registrada.`;
       }
       return res.status(409).json({
         message:
-          'Uno o más participantes ya están inscritos en esta fecha de salida. Cada evento no permite documentos repetidos.',
+          'Uno o más participantes ya están inscritos en esta fecha de salida. Solo se permite 1 cupo por persona registrada en el mismo evento.',
+        errors: dupErrors,
+      });
+    }
+
+    const departureEmailDuplicates = findDuplicateTravelerEmailsInDeparture(
+      normalizedTravelers,
+      db.reservations,
+      expedition.id,
+      targetDeparture.id,
+      targetDeparture.dateISO
+    );
+    if (departureEmailDuplicates.length > 0) {
+      const dupErrors: Record<string, string> = {};
+      for (const m of departureEmailDuplicates) {
+        dupErrors[`traveler_${m.index}_email`] =
+          `Este correo ya está inscrito en este evento (${m.existingReservationCode}). Usa el correo propio de cada participante para que firme su consentimiento.`;
+      }
+      return res.status(409).json({
+        message:
+          'El correo indicado ya tiene un cupo registrado en este evento. Solo se permite 1 cupo por persona registrada.',
         errors: dupErrors,
       });
     }
@@ -3650,6 +3666,9 @@ async function startServer() {
     const canonicalReceiptRef =
       normalizeReceiptReference(verifiedReceiptSummary?.referenceNumber) || undefined;
 
+    const canonicalReceiptHash =
+      String(verifiedReceiptSummary?.receiptHash || req.body?.receiptHash || '').trim() || undefined;
+
     const reservation: Reservation = {
       id: `res-${crypto.randomUUID().slice(0, 8)}`,
       code: `NT-2026-${randomSuffix}`,
@@ -3690,6 +3709,7 @@ async function startServer() {
       paymentReceiptUploadedAt: new Date().toISOString(),
       paymentChannel: normalizedChannel,
       ...(canonicalReceiptRef ? { receiptReference: canonicalReceiptRef } : {}),
+      ...(canonicalReceiptHash ? { receiptHash: canonicalReceiptHash } : {}),
       ...(verifiedReceiptSummary ? { receiptValidation: verifiedReceiptSummary } : {}),
     };
 

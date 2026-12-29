@@ -64,6 +64,9 @@ import {
   calculatePrivateGuidePricing,
   calculateReservationPricing,
   findDuplicateTravelerDocumentsInDeparture,
+  findDuplicateTravelerDocumentsInList,
+  findDuplicateTravelerEmailsInDeparture,
+  findExistingSelfReservationInDeparture,
   formatDateISOToSpanishLabel,
   getExpeditionDepartures,
   isValidPrivateGuideRouteType,
@@ -615,27 +618,40 @@ export async function handleStaticCloudRequest(
     const bookingFor: 'self' | 'other' = body.bookingFor === 'other' ? 'other' : 'self';
     const opRes = await loadOperationalCloudState({ isAdmin: false, uid: auth.currentUser.uid });
     if (bookingFor === 'self') {
-      const existingSelf = opRes.reservations.find((r) => {
-        if (r.status === 'Cancelada' || r.expeditionId !== exp.id) return false;
-        if (r.bookingFor === 'other') return false;
-        const sameDep =
-          (dep?.id && r.departureId && r.departureId === dep.id) ||
-          (dep?.dateISO && r.departureDateISO && r.departureDateISO === dep.dateISO) ||
-          (!dep?.id && !dep?.dateISO);
-        if (!sameDep) return false;
-        return r.userId === user.id || r.email.toLowerCase() === user.email.toLowerCase();
-      });
+      const existingSelf = findExistingSelfReservationInDeparture(
+        opRes.reservations,
+        user,
+        exp.id,
+        dep?.id,
+        dep?.dateISO
+      );
       if (existingSelf) {
         return fail(
-          `Ya tienes tu cupo reservado para esta salida (${existingSelf.code}). Usa la opción «Para otra persona» para inscribir a un acompañante.`,
+          `Ya tienes tu cupo reservado para esta salida (${existingSelf.code}). Solo se permite 1 cupo por persona registrada; usa «Para otra persona» con su propia cédula, correo y consentimiento.`,
           409
         );
       }
+    }
+    const intraListDups = findDuplicateTravelerDocumentsInList(travelers);
+    if (Object.keys(intraListDups).length > 0) {
+      const dupErrors: Record<string, string> = {};
+      for (const [idxStr, firstIdx] of Object.entries(intraListDups)) {
+        dupErrors[`traveler_${idxStr}_documentId`] =
+          `Este número de documento está repetido con el cupo ${firstIdx + 1}. Cada participante debe tener su propia cédula y consentimiento.`;
+      }
+      return fail(
+        'Cada participante de la reserva debe tener un número de documento único.',
+        400,
+        dupErrors
+      );
     }
     const docsToCheck = [
       ...travelers,
       ...(typeof body.documentId === 'string' && body.documentId.trim()
         ? [{ documentId: body.documentId.trim(), fullName: String(body.fullName || '') }]
+        : []),
+      ...(bookingFor === 'self' && user.documentId
+        ? [{ documentId: user.documentId, fullName: user.fullName }]
         : []),
     ];
     const departureDuplicates = findDuplicateTravelerDocumentsInDeparture(
@@ -649,10 +665,29 @@ export async function handleStaticCloudRequest(
       const dupErrors: Record<string, string> = {};
       for (const m of departureDuplicates) {
         dupErrors[`traveler_${m.index}_documentId`] =
-          `Este documento ya está inscrito en esta fecha de salida (${m.existingReservationCode}). No se permiten registros repetidos en el mismo evento.`;
+          `Este documento ya está inscrito en esta fecha de salida (${m.existingReservationCode}). Solo se permite 1 cupo por persona registrada.`;
       }
       return fail(
-        'Uno o más participantes ya están inscritos en esta fecha de salida. Usa «Para otra persona» para inscribir a un acompañante.',
+        'Uno o más participantes ya están inscritos en esta fecha de salida. Solo se permite 1 cupo por persona registrada en el mismo evento.',
+        409,
+        dupErrors
+      );
+    }
+    const emailDuplicates = findDuplicateTravelerEmailsInDeparture(
+      travelers.map((t) => ({ email: t.email, isMinor: t.isMinor })),
+      opRes.reservations,
+      exp.id,
+      dep?.id,
+      dep?.dateISO
+    );
+    if (emailDuplicates.length > 0) {
+      const dupErrors: Record<string, string> = {};
+      for (const m of emailDuplicates) {
+        dupErrors[`traveler_${m.index}_email`] =
+          `Este correo ya está inscrito en este evento (${m.existingReservationCode}). Usa el correo propio de cada participante para que firme su consentimiento.`;
+      }
+      return fail(
+        'El correo indicado ya tiene un cupo registrado en este evento. Solo se permite 1 cupo por persona registrada.',
         409,
         dupErrors
       );
@@ -724,6 +759,12 @@ export async function handleStaticCloudRequest(
         String(body.paymentReceiptName || '').trim().slice(0, 80) || 'Comprobante de pago',
       paymentReceiptUploadedAt: nowIso,
       paymentChannel: body.paymentChannel as Reservation['paymentChannel'],
+      ...(typeof body.receiptReference === 'string' && body.receiptReference.trim()
+        ? { receiptReference: body.receiptReference.trim() }
+        : {}),
+      ...(typeof body.receiptHash === 'string' && body.receiptHash.trim()
+        ? { receiptHash: body.receiptHash.trim() }
+        : {}),
       bookingCategory: 'expedition',
     };
     try {

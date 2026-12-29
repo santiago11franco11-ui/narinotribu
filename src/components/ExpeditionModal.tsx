@@ -75,6 +75,8 @@ import {
   CANCELLATION_POLICY_SUMMARY,
   DOCUMENT_TYPES,
   findDuplicateTravelerDocumentsInDeparture,
+  findDuplicateTravelerEmailsInDeparture,
+  findExistingSelfReservationInDeparture,
   formatCOP,
   formatDepartureDisplayDate,
   getBookableDepartures,
@@ -317,36 +319,12 @@ export function ExpeditionModal({
     if (!expedition || !user || !Array.isArray(userReservations) || userReservations.length === 0) {
       return null;
     }
-    const userDocKey = normalizeDocumentIdKey(user.documentId);
-    const userEmail = (user.email || '').trim().toLowerCase();
-    const depId = selectedDeparture?.id;
-    const depDateISO = selectedDeparture?.dateISO || expedition.dateISO;
-
-    return (
-      userReservations.find((r) => {
-        if (r.status === 'Cancelada') return false;
-        if (r.expeditionId !== expedition.id) return false;
-        const sameDeparture =
-          (depId && r.departureId && r.departureId === depId) ||
-          (depDateISO && r.departureDateISO && r.departureDateISO === depDateISO) ||
-          (!depId && !r.departureId);
-        if (!sameDeparture) return false;
-
-        if (userDocKey.length >= 5) {
-          if (normalizeDocumentIdKey(r.documentId) === userDocKey) return true;
-          if (
-            Array.isArray(r.travelers) &&
-            r.travelers.some((t) => normalizeDocumentIdKey(t.documentId) === userDocKey)
-          ) {
-            return true;
-          }
-        }
-        if (r.bookingFor !== 'other') {
-          if (user.id && r.userId && r.userId === user.id) return true;
-          if (userEmail && r.email && r.email.trim().toLowerCase() === userEmail) return true;
-        }
-        return false;
-      }) || null
+    return findExistingSelfReservationInDeparture(
+      userReservations,
+      user,
+      expedition.id,
+      selectedDeparture?.id,
+      selectedDeparture?.dateISO || expedition.dateISO
     );
   }, [expedition?.id, expedition?.dateISO, selectedDeparture?.id, selectedDeparture?.dateISO, user?.id, user?.documentId, user?.email, userReservations]);
 
@@ -1264,7 +1242,20 @@ export function ExpeditionModal({
     );
     for (const dup of localDepartureDups) {
       localErrors[`traveler_${dup.index}_documentId`] =
-        `Este documento ya está inscrito en este evento (${dup.existingReservationCode}). No se permiten registros repetidos con los mismos datos.`;
+        `Este documento ya está inscrito en este evento (${dup.existingReservationCode}). Solo se permite 1 cupo por persona registrada.`;
+    }
+    const localEmailDups = findDuplicateTravelerEmailsInDeparture(
+      preparedTravelers,
+      userReservations,
+      expedition.id,
+      selectedDeparture.id,
+      selectedDeparture.dateISO
+    );
+    for (const dup of localEmailDups) {
+      if (!localErrors[`traveler_${dup.index}_email`]) {
+        localErrors[`traveler_${dup.index}_email`] =
+          `Este correo ya está inscrito en este evento (${dup.existingReservationCode}). Usa el correo propio de cada participante para que firme su consentimiento.`;
+      }
     }
 
     travelers.forEach((t, idx) => {
@@ -1370,6 +1361,12 @@ export function ExpeditionModal({
         paymentReceiptKind: 'image',
         paymentReceiptName: receiptName || 'Comprobante de pago',
         paymentChannel,
+        ...(receiptValidation?.referenceNumber
+          ? { receiptReference: receiptValidation.referenceNumber }
+          : {}),
+        ...(receiptValidation?.receiptHash
+          ? { receiptHash: receiptValidation.receiptHash }
+          : {}),
       });
       if (canWriteToCloud()) {
         void saveReservationToCloud(reservation);
@@ -2183,12 +2180,14 @@ export function ExpeditionModal({
                           >
                             <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
                             <span>
-                              Ya tienes tu entrada reservada para esta salida (
+                              Ya tienes tu cupo reservado para esta salida (
                               <strong className="font-mono text-[#F3EFE6]">
                                 {existingSelfReservation.code}
                               </strong>
-                              ). No puedes volver a comprar con tus mismos datos; usa el botón{' '}
-                              <strong>«Para otra persona»</strong> para inscribir a un acompañante.
+                              ). Solo se permite <strong>1 cupo por persona registrada</strong> en
+                              cada evento. Si deseas inscribir a alguien más, usa{' '}
+                              <strong>«Para otra persona»</strong> con su propia cédula, correo y
+                              consentimiento firmado.
                             </span>
                           </div>
                         )}

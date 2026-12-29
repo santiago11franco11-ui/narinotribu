@@ -335,6 +335,8 @@ export const tribuApi = {
     paymentReceiptKind?: 'image' | 'video';
     paymentReceiptName?: string;
     paymentChannel?: PaymentChannel;
+    receiptReference?: string;
+    receiptHash?: string;
   }) =>
     request<{
       reservation: Reservation;
@@ -505,6 +507,7 @@ export const tribuApi = {
     paymentReceiptKind?: 'image' | 'video';
     paymentReceiptName?: string;
     receiptReference?: string;
+    receiptHash?: string;
     items: { productId: string; variant: string; quantity: number }[];
   }) =>
     request<{ order: Order; products: Product[] }>('/api/orders', {

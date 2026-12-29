@@ -61,8 +61,12 @@ import {
   calculatePrivateGuidePricing,
   calculateReservationPricing,
   findDuplicateTravelerDocumentsInDeparture,
+  findDuplicateTravelerDocumentsInList,
+  findDuplicateTravelerEmailsInDeparture,
+  findExistingSelfReservationInDeparture,
   formatDateISOToSpanishLabel,
   getExpeditionDepartures,
+  isSameExpeditionDeparture,
   isSafeMediaUrl,
   isValidPrivateGuideRouteType,
   MAX_AUDIO_SIZE_BYTES,
@@ -1401,7 +1405,7 @@ export default {
         return json({
           ok: true,
           mode: 'cloudflare-worker',
-          receiptVerifierVersion: '2026-12-28-v2',
+          receiptVerifierVersion: '2026-12-28-v3',
           geminiConfigured: Boolean(String(env.GEMINI_API_KEY || '').trim()),
           storage: env.DB ? 'd1' : 'memory',
           mediaStorage: env.MEDIA ? 'r2' : env.DB ? 'd1-fallback' : 'none',
@@ -1855,8 +1859,7 @@ export default {
           ? db.reservations.find(
               (r) =>
                 r.status !== 'Cancelada' &&
-                r.expeditionId === expId &&
-                (!depId || r.departureId === depId) &&
+                isSameExpeditionDeparture(r, expId, depId || undefined) &&
                 (normalizeDocumentIdKey(r.documentId) === key ||
                   (r.travelers || []).some((t) => normalizeDocumentIdKey(t.documentId) === key))
             )
@@ -1913,22 +1916,16 @@ export default {
         const spots = Math.max(1, Number(body.spots) || travelers.length || 1);
         const bookingFor: 'self' | 'other' = body.bookingFor === 'other' ? 'other' : 'self';
         if (bookingFor === 'self') {
-          const existingSelf = db.reservations.find((r) => {
-            if (r.status === 'Cancelada' || r.expeditionId !== exp.id) return false;
-            if (r.bookingFor === 'other') return false;
-            const sameDep =
-              (dep?.id && r.departureId && r.departureId === dep.id) ||
-              (dep?.dateISO && r.departureDateISO && r.departureDateISO === dep.dateISO) ||
-              (!dep?.id && !dep?.dateISO);
-            if (!sameDep) return false;
-            return (
-              r.userId === session.user!.id ||
-              r.email.toLowerCase() === session.user!.email.toLowerCase()
-            );
-          });
+          const existingSelf = findExistingSelfReservationInDeparture(
+            db.reservations,
+            session.user,
+            exp.id,
+            dep?.id,
+            dep?.dateISO
+          );
           if (existingSelf) {
             return fail(
-              `Ya tienes tu cupo reservado para esta salida (${existingSelf.code}). Usa la opción «Para otra persona» para inscribir a un acompañante.`,
+              `Ya tienes tu cupo reservado para esta salida (${existingSelf.code}). Solo se permite 1 cupo por persona registrada; usa «Para otra persona» con su propia cédula, correo y consentimiento.`,
               409
             );
           }
@@ -1942,6 +1939,19 @@ export default {
             ? [{ documentId: session.user.documentId, fullName: session.user.fullName }]
             : []),
         ];
+        const intraListDups = findDuplicateTravelerDocumentsInList(travelers);
+        if (Object.keys(intraListDups).length > 0) {
+          const dupErrors: Record<string, string> = {};
+          for (const [idxStr, firstIdx] of Object.entries(intraListDups)) {
+            dupErrors[`traveler_${idxStr}_documentId`] =
+              `Este número de documento está repetido con el cupo ${firstIdx + 1}. Cada participante debe tener su propia cédula y consentimiento.`;
+          }
+          return fail(
+            'Cada participante de la reserva debe tener un número de documento único.',
+            400,
+            dupErrors
+          );
+        }
         const departureDuplicates = findDuplicateTravelerDocumentsInDeparture(
           docsToCheck,
           db.reservations,
@@ -1953,10 +1963,35 @@ export default {
           const dupErrors: Record<string, string> = {};
           for (const m of departureDuplicates) {
             dupErrors[`traveler_${m.index}_documentId`] =
-              `Este documento ya está inscrito en esta fecha de salida (${m.existingReservationCode}). No se permiten registros repetidos en el mismo evento.`;
+              `Este documento ya está inscrito en esta fecha de salida (${m.existingReservationCode}). Solo se permite 1 cupo por persona registrada.`;
           }
           return fail(
-            'Uno o más participantes ya están inscritos en esta fecha de salida. Usa «Para otra persona» para inscribir a un acompañante.',
+            'Uno o más participantes ya están inscritos en esta fecha de salida. Solo se permite 1 cupo por persona registrada en el mismo evento.',
+            409,
+            dupErrors
+          );
+        }
+        const emailsToCheck = [
+          ...travelers.map((t) => ({ email: t.email, isMinor: t.isMinor })),
+          ...(travelers.length === 0 && bookingFor === 'self'
+            ? [{ email: session.user.email, isMinor: false }]
+            : []),
+        ];
+        const emailDuplicates = findDuplicateTravelerEmailsInDeparture(
+          emailsToCheck,
+          db.reservations,
+          exp.id,
+          dep?.id,
+          dep?.dateISO
+        );
+        if (emailDuplicates.length > 0) {
+          const dupErrors: Record<string, string> = {};
+          for (const m of emailDuplicates) {
+            dupErrors[`traveler_${m.index}_email`] =
+              `Este correo ya está inscrito en este evento (${m.existingReservationCode}). Usa el correo propio de cada participante para que firme su consentimiento.`;
+          }
+          return fail(
+            'El correo indicado ya tiene un cupo registrado en este evento. Solo se permite 1 cupo por persona registrada.',
             409,
             dupErrors
           );
