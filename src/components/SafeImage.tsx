@@ -8,9 +8,16 @@ interface SafeImageProps {
   alt: string;
   className?: string;
   fallbackTitle?: string;
+  priority?: boolean;
 }
 
-export function SafeImage({ src, alt, className = '', fallbackTitle }: SafeImageProps) {
+export function SafeImage({
+  src,
+  alt,
+  className = '',
+  fallbackTitle,
+  priority = false,
+}: SafeImageProps) {
   const { src: resolvedSrc, pending } = useResolvedMediaState(src);
   const [failed, setFailed] = useState(false);
 
@@ -47,6 +54,9 @@ export function SafeImage({ src, alt, className = '', fallbackTitle }: SafeImage
     <img
       src={resolvedSrc || src}
       alt={alt}
+      loading={priority ? 'eager' : 'lazy'}
+      decoding="async"
+      fetchPriority={priority ? 'high' : 'auto'}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}

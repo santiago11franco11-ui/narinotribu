@@ -253,6 +253,8 @@ export function AndeanCanvas({ soundActive, siteConfig }: AndeanCanvasProps) {
             src={resolvedBackgroundMediaUrl}
             alt=""
             data-testid="site-background-image"
+            decoding="async"
+            fetchPriority="high"
             className="w-full h-full object-cover transition-opacity duration-200"
             style={{ opacity: siteConfig.backgroundOpacity }}
           />
@@ -264,6 +266,7 @@ export function AndeanCanvas({ soundActive, siteConfig }: AndeanCanvasProps) {
             muted
             loop
             playsInline
+            preload="auto"
             data-testid="site-background-video"
             className="w-full h-full object-cover transition-opacity duration-200"
             style={{ opacity: siteConfig.backgroundOpacity }}

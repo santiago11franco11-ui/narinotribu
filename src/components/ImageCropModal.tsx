@@ -47,6 +47,45 @@ const ASPECT_OPTIONS: { id: CropAspectPreset; label: string; ratio: number | nul
 const VIEWPORT_MAX_W = 460;
 const VIEWPORT_MAX_H = 340;
 const MAX_OUTPUT_EDGE = 1600;
+const MAX_LOGO_EDGE = 512;
+const WEBP_QUALITY = 0.82;
+const JPEG_QUALITY = 0.84;
+const AUTO_OPTIMIZE_MIN_BYTES = 280 * 1024;
+
+let cachedWebpSupport: boolean | null = null;
+function supportsWebPEncoding(): boolean {
+  if (cachedWebpSupport !== null) return cachedWebpSupport;
+  if (typeof document === 'undefined') return false;
+  try {
+    const test = document.createElement('canvas');
+    test.width = 1;
+    test.height = 1;
+    cachedWebpSupport = test.toDataURL('image/webp').startsWith('data:image/webp');
+  } catch {
+    cachedWebpSupport = false;
+  }
+  return cachedWebpSupport;
+}
+
+function replaceExtensionForMime(filename: string, mimeType: string): string {
+  const ext =
+    mimeType === 'image/webp'
+      ? '.webp'
+      : mimeType === 'image/png'
+      ? '.png'
+      : mimeType === 'image/jpeg'
+      ? '.jpg'
+      : '';
+  if (!ext) return filename;
+  const cleaned = filename.replace(/\.[a-zA-Z0-9]+$/, '');
+  return `${cleaned || 'imagen'}${ext}`;
+}
+
+function pickOptimizedMime(sourceMime: string, isLogo: boolean): string {
+  if (isLogo && sourceMime === 'image/png') return 'image/png';
+  if (supportsWebPEncoding()) return 'image/webp';
+  return sourceMime === 'image/png' ? 'image/png' : 'image/jpeg';
+}
 
 export function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -211,10 +250,12 @@ export function ImageCropModal({
     setProcessing(true);
     try {
       const displayScale = baseCoverScale * zoom;
-      // Preserve sharp source resolution inside the crop window, capped to MAX_OUTPUT_EDGE
+      const isLogo = Boolean(circularGuide) || /logo|favicon/i.test(pending.file.name);
+      const maxEdge = isLogo ? MAX_LOGO_EDGE : MAX_OUTPUT_EDGE;
+      // Preserve sharp source resolution inside the crop window, capped to maxEdge
       const rawOutW = Math.round(viewport.width / displayScale);
       const rawOutH = Math.round(viewport.height / displayScale);
-      const downscale = Math.min(1, MAX_OUTPUT_EDGE / Math.max(rawOutW, rawOutH, 1));
+      const downscale = Math.min(1, maxEdge / Math.max(rawOutW, rawOutH, 1));
       const outW = Math.max(64, Math.round(rawOutW * downscale));
       const outH = Math.max(64, Math.round(rawOutH * downscale));
 
@@ -224,12 +265,7 @@ export function ImageCropModal({
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('No se pudo inicializar el recortador de imagen.');
 
-      const outMime =
-        pending.mimeType === 'image/png'
-          ? 'image/png'
-          : pending.mimeType === 'image/webp'
-          ? 'image/webp'
-          : 'image/jpeg';
+      const outMime = pickOptimizedMime(pending.mimeType, isLogo);
 
       if (outMime === 'image/jpeg') {
         ctx.fillStyle = '#0B0E0D';
@@ -246,13 +282,14 @@ export function ImageCropModal({
       ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
       ctx.restore();
 
+      const quality = outMime === 'image/webp' ? WEBP_QUALITY : JPEG_QUALITY;
       const dataBase64 =
         outMime === 'image/png'
           ? canvas.toDataURL('image/png')
-          : canvas.toDataURL(outMime, 0.92);
+          : canvas.toDataURL(outMime, quality);
 
       onConfirm({
-        filename: pending.file.name,
+        filename: replaceExtensionForMime(pending.file.name, outMime),
         mimeType: outMime,
         dataBase64,
       });
@@ -267,11 +304,54 @@ export function ImageCropModal({
     setLocalError('');
     setProcessing(true);
     try {
-      const dataBase64 = await readFileAsDataUrl(pending.file);
+      const rawDataUrl = await readFileAsDataUrl(pending.file);
+      const img = imgRef.current;
+      const isVectorOrAnimated =
+        pending.mimeType === 'image/svg+xml' || pending.mimeType === 'image/gif';
+      const isLogo = Boolean(circularGuide) || /logo|favicon/i.test(pending.file.name);
+      const maxEdge = isLogo ? MAX_LOGO_EDGE : MAX_OUTPUT_EDGE;
+
+      const needsOptimize =
+        !isVectorOrAnimated &&
+        Boolean(img && naturalSize) &&
+        (pending.file.size > AUTO_OPTIMIZE_MIN_BYTES ||
+          (naturalSize && Math.max(naturalSize.w, naturalSize.h) > maxEdge));
+
+      if (needsOptimize && img && naturalSize) {
+        const downscale = Math.min(1, maxEdge / Math.max(naturalSize.w, naturalSize.h, 1));
+        const outW = Math.max(64, Math.round(naturalSize.w * downscale));
+        const outH = Math.max(64, Math.round(naturalSize.h * downscale));
+        const canvas = document.createElement('canvas');
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          const outMime = pickOptimizedMime(pending.mimeType, isLogo);
+          if (outMime === 'image/jpeg') {
+            ctx.fillStyle = '#0B0E0D';
+            ctx.fillRect(0, 0, outW, outH);
+          }
+          ctx.drawImage(img, 0, 0, outW, outH);
+          const quality = outMime === 'image/webp' ? WEBP_QUALITY : JPEG_QUALITY;
+          const optimizedDataUrl =
+            outMime === 'image/png'
+              ? canvas.toDataURL('image/png')
+              : canvas.toDataURL(outMime, quality);
+          if (optimizedDataUrl.length < rawDataUrl.length) {
+            onConfirm({
+              filename: replaceExtensionForMime(pending.file.name, outMime),
+              mimeType: outMime,
+              dataBase64: optimizedDataUrl,
+            });
+            return;
+          }
+        }
+      }
+
       onConfirm({
         filename: pending.file.name,
         mimeType: pending.mimeType,
-        dataBase64,
+        dataBase64: rawDataUrl,
       });
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'No se pudo leer la imagen original.');

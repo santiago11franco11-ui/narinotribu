@@ -39,14 +39,7 @@ const AccesoPage = lazy(() =>
 const AdminPage = lazy(() =>
   import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
 );
-import {
-  SEED_EXPEDITIONS,
-  SEED_GUIDES,
-  SEED_POSTS,
-  SEED_PRODUCTS,
-  SEED_REVIEWS,
-  SEED_SITE_CONFIG,
-} from './data/seedData';
+import { SEED_REVIEWS, SEED_SITE_CONFIG } from './data/seedData';
 import { auth, onFirebaseAuthChange, signInWithGooglePopup, signOutFirebase } from './firebase';
 import { hasSessionToken, tribuApi } from './utils/api';
 import { isStaticCloudMode } from './utils/cloudFallback';
@@ -122,8 +115,96 @@ function readPathFromLocation(): RoutePath {
 
 const CART_STORAGE_KEY = 'narino_tribu_cart_v1';
 const LOCAL_RES_KEY = 'narino_tribu_reservations_v1';
+const PUBLIC_CACHE_KEY = 'narino_tribu_public_cache_v1';
 const SYNC_BROADCAST_KEY = 'narino_tribu_sync_v1';
 const VISIBILITY_SYNC_THROTTLE_MS = 60_000;
+
+interface PublicSiteSnapshot {
+  expeditions: Expedition[];
+  products: Product[];
+  guides: Guide[];
+  posts: CommunityPost[];
+  reviews: UserReview[];
+  siteConfig: SiteConfig;
+  contentUpdatedAt?: Record<string, string>;
+}
+
+declare global {
+  interface Window {
+    __TRIBU_INITIAL_STATE__?: Partial<PublicSiteSnapshot>;
+  }
+}
+
+const NEUTRAL_INITIAL_SITE_CONFIG: SiteConfig = {
+  ...SEED_SITE_CONFIG,
+  logoUrl: '',
+  backgroundMediaUrl: '',
+  audioTracks: [],
+};
+
+function sanitizeInitialSnapshot(raw: unknown): PublicSiteSnapshot | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<PublicSiteSnapshot>;
+  if (
+    !Array.isArray(obj.expeditions) ||
+    !Array.isArray(obj.products) ||
+    !Array.isArray(obj.guides) ||
+    !Array.isArray(obj.posts)
+  ) {
+    return null;
+  }
+  return {
+    expeditions: obj.expeditions,
+    products: obj.products,
+    guides: obj.guides,
+    posts: obj.posts,
+    reviews: Array.isArray(obj.reviews) ? obj.reviews : [],
+    siteConfig:
+      obj.siteConfig && typeof obj.siteConfig === 'object'
+        ? { ...NEUTRAL_INITIAL_SITE_CONFIG, ...obj.siteConfig }
+        : NEUTRAL_INITIAL_SITE_CONFIG,
+    contentUpdatedAt: obj.contentUpdatedAt,
+  };
+}
+
+function readInitialPublicState(): { snapshot: PublicSiteSnapshot; hasRealData: boolean } {
+  if (typeof window !== 'undefined') {
+    const ssrState = sanitizeInitialSnapshot(window.__TRIBU_INITIAL_STATE__);
+    if (ssrState) {
+      return { snapshot: ssrState, hasRealData: true };
+    }
+    try {
+      const cached = localStorage.getItem(PUBLIC_CACHE_KEY);
+      if (cached) {
+        const parsed = sanitizeInitialSnapshot(JSON.parse(cached));
+        if (parsed) {
+          return { snapshot: parsed, hasRealData: true };
+        }
+      }
+    } catch {
+      // Ignore corrupt cache or storage errors
+    }
+  }
+  return {
+    snapshot: {
+      expeditions: [],
+      products: [],
+      guides: [],
+      posts: [],
+      reviews: [],
+      siteConfig: NEUTRAL_INITIAL_SITE_CONFIG,
+    },
+    hasRealData: false,
+  };
+}
+
+function writePublicStateCache(snapshot: PublicSiteSnapshot) {
+  try {
+    localStorage.setItem(PUBLIC_CACHE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Ignore storage quota / private mode errors
+  }
+}
 
 function broadcastContentSync() {
   try {
@@ -134,13 +215,15 @@ function broadcastContentSync() {
 }
 
 export default function App() {
+  const [initialBoot] = useState(() => readInitialPublicState());
+  const publicDataLoadedRef = useRef<boolean>(initialBoot.hasRealData);
   const [currentPath, setCurrentPath] = useState<RoutePath>(() => readPathFromLocation());
-  const [expeditions, setExpeditions] = useState<Expedition[]>(SEED_EXPEDITIONS);
-  const [products, setProducts] = useState<Product[]>(SEED_PRODUCTS);
-  const [guides, setGuides] = useState<Guide[]>(SEED_GUIDES);
-  const [posts, setPosts] = useState<CommunityPost[]>(SEED_POSTS);
-  const [siteConfig, setSiteConfig] = useState<SiteConfig>(SEED_SITE_CONFIG);
-  const [reviews, setReviews] = useState<UserReview[]>(SEED_REVIEWS);
+  const [expeditions, setExpeditions] = useState<Expedition[]>(initialBoot.snapshot.expeditions);
+  const [products, setProducts] = useState<Product[]>(initialBoot.snapshot.products);
+  const [guides, setGuides] = useState<Guide[]>(initialBoot.snapshot.guides);
+  const [posts, setPosts] = useState<CommunityPost[]>(initialBoot.snapshot.posts);
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>(initialBoot.snapshot.siteConfig);
+  const [reviews, setReviews] = useState<UserReview[]>(initialBoot.snapshot.reviews);
   const [user, setUser] = useState<MemberUser | null>(null);
   const [reservations, setReservations] = useState<Reservation[]>(() => {
     try {
@@ -469,7 +552,7 @@ export default function App() {
           const merged = cloudRes
             ? mergeCloudWithLocalState(
                 {
-                  siteConfig: localRes.siteConfig || SEED_SITE_CONFIG,
+                  siteConfig: localRes.siteConfig || NEUTRAL_INITIAL_SITE_CONFIG,
                   expeditions: localRes.expeditions,
                   guides: localRes.guides,
                   products: localRes.products,
@@ -480,7 +563,7 @@ export default function App() {
                 cloudRes
               )
             : {
-                siteConfig: localRes.siteConfig || SEED_SITE_CONFIG,
+                siteConfig: localRes.siteConfig || NEUTRAL_INITIAL_SITE_CONFIG,
                 expeditions: localRes.expeditions,
                 guides: localRes.guides,
                 products: localRes.products,
@@ -489,6 +572,7 @@ export default function App() {
                 updatedAtBySection: localRes.contentUpdatedAt,
               };
 
+          publicDataLoadedRef.current = true;
           if (Array.isArray(merged.expeditions)) setExpeditions(merged.expeditions);
           if (Array.isArray(merged.products)) setProducts(merged.products);
           if (Array.isArray(merged.guides)) setGuides(merged.guides);
@@ -568,6 +652,7 @@ export default function App() {
             void hydrateServerFromCloudIfNeeded(true);
           }
         } else if (cloudRes?.hasCloudData) {
+          publicDataLoadedRef.current = true;
           if (Array.isArray(cloudRes.expeditions)) {
             setExpeditions(cloudRes.expeditions);
           }
@@ -701,6 +786,19 @@ export default function App() {
       unsubscribe();
     };
   }, [hydrateServerFromCloudIfNeeded]);
+
+  // Persist latest live public snapshot locally so subsequent reloads paint instantaneously with zero flash
+  useEffect(() => {
+    if (!publicDataLoadedRef.current) return;
+    writePublicStateCache({
+      expeditions,
+      products,
+      guides,
+      posts,
+      reviews,
+      siteConfig,
+    });
+  }, [expeditions, products, guides, posts, reviews, siteConfig]);
 
   // Sync cart to localStorage
   useEffect(() => {

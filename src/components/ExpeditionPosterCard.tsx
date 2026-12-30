@@ -22,6 +22,7 @@ interface ExpeditionPosterFaceProps {
   showNextDepartureLabel?: boolean;
   ctaLabel?: string;
   headingTag?: 'h2' | 'h3';
+  priority?: boolean;
 }
 
 export function ExpeditionPosterFace({
@@ -36,6 +37,7 @@ export function ExpeditionPosterFace({
   showNextDepartureLabel = true,
   ctaLabel = 'Reservar',
   headingTag = 'h3',
+  priority = false,
 }: ExpeditionPosterFaceProps) {
   const displayDate = formatDepartureDisplayDate(exp.dateISO, exp.dateLabel);
   const openUpcoming = showExtraMeta
@@ -60,6 +62,7 @@ export function ExpeditionPosterFace({
       <SafeImage
         src={exp.imageUrl}
         alt={exp.title}
+        priority={priority}
         className="absolute inset-0 w-full h-full object-cover pointer-events-none transition-transform duration-500 group-hover:scale-105"
       />
       <span
@@ -208,6 +211,7 @@ interface ExpeditionPosterCardProps {
   promoTestId: string;
   compact?: boolean;
   headingTag?: 'h2' | 'h3';
+  priority?: boolean;
 }
 
 export function ExpeditionPosterCard({
@@ -220,6 +224,7 @@ export function ExpeditionPosterCard({
   promoTestId,
   compact = true,
   headingTag = 'h3',
+  priority = false,
 }: ExpeditionPosterCardProps) {
   return (
     <article
@@ -251,6 +256,7 @@ export function ExpeditionPosterCard({
         showNextDepartureLabel={false}
         ctaLabel="Reservar"
         headingTag={headingTag}
+        priority={priority}
       />
     </article>
   );

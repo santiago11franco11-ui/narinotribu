@@ -216,7 +216,7 @@ export function HomePage({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {upcoming.map((exp) => (
+          {upcoming.map((exp, idx) => (
             <ExpeditionPosterCard
               key={exp.id}
               expedition={exp}
@@ -227,6 +227,7 @@ export function HomePage({
               priceTestId={`home-exp-price-${exp.id}`}
               promoTestId={`home-exp-promo-${exp.id}`}
               compact
+              priority={idx < 4}
             />
           ))}
         </div>

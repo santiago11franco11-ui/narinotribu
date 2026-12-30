@@ -669,21 +669,133 @@ async function deleteStoredMedia(env: WorkerEnv, url: string | undefined): Promi
   }
 }
 
-async function serveUpload(filename: string, env: WorkerEnv): Promise<Response> {
+function parseHttpByteRange(
+  rangeHeader: string | null,
+  totalSize: number
+): { start: number; end: number } | 'unsatisfiable' | null {
+  if (!rangeHeader || !Number.isFinite(totalSize) || totalSize <= 0) return null;
+  const trimmed = rangeHeader.trim();
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(trimmed);
+  if (!match) return null;
+  const [, startStr, endStr] = match;
+  if (!startStr && !endStr) return null;
+
+  if (!startStr) {
+    const suffix = Number(endStr);
+    if (!Number.isFinite(suffix) || suffix <= 0) return 'unsatisfiable';
+    const start = Math.max(0, totalSize - suffix);
+    return { start, end: totalSize - 1 };
+  }
+
+  const start = Number(startStr);
+  if (!Number.isFinite(start) || start < 0 || start >= totalSize) return 'unsatisfiable';
+  if (!endStr) return { start, end: totalSize - 1 };
+  const rawEnd = Number(endStr);
+  if (!Number.isFinite(rawEnd) || rawEnd < start) return 'unsatisfiable';
+  return { start, end: Math.min(rawEnd, totalSize - 1) };
+}
+
+function isPreloadableMediaUrl(raw?: string | null): raw is string {
+  if (!raw || typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('tribu-media://') || trimmed.startsWith('data:')) return false;
+  return (
+    trimmed.startsWith('/uploads/') ||
+    trimmed.startsWith('/api/media/') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://')
+  );
+}
+
+function serializeJsonForHtmlScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+async function serveUpload(
+  filename: string,
+  env: WorkerEnv,
+  request?: Request
+): Promise<Response> {
   if (!/^[a-zA-Z0-9._-]+$/.test(filename)) {
     return new Response('Invalid filename', { status: 400 });
   }
+  const rangeHeader = request?.headers.get('range') || request?.headers.get('Range') || null;
+  const isHead = request?.method?.toUpperCase() === 'HEAD';
+
   if (env.MEDIA) {
+    if (rangeHeader || isHead) {
+      const meta = await env.MEDIA.head(filename);
+      if (meta) {
+        const totalSize = meta.size;
+        const baseHeaders: Record<string, string> = {
+          'Content-Type': meta.httpMetadata?.contentType || 'application/octet-stream',
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          'Accept-Ranges': 'bytes',
+          'X-Content-Type-Options': 'nosniff',
+        };
+        if (meta.etag) baseHeaders.ETag = meta.etag;
+
+        if (isHead) {
+          baseHeaders['Content-Length'] = String(totalSize);
+          return new Response(null, { status: 200, headers: baseHeaders });
+        }
+
+        const parsedRange = parseHttpByteRange(rangeHeader, totalSize);
+        if (parsedRange === 'unsatisfiable') {
+          return new Response(null, {
+            status: 416,
+            headers: {
+              ...baseHeaders,
+              'Content-Range': `bytes */${totalSize}`,
+            },
+          });
+        }
+        if (parsedRange) {
+          const length = parsedRange.end - parsedRange.start + 1;
+          const rangedObj = await env.MEDIA.get(filename, {
+            range: { offset: parsedRange.start, length },
+          });
+          if (rangedObj && rangedObj.body) {
+            return new Response(rangedObj.body, {
+              status: 206,
+              headers: {
+                ...baseHeaders,
+                'Content-Range': `bytes ${parsedRange.start}-${parsedRange.end}/${totalSize}`,
+                'Content-Length': String(length),
+              },
+            });
+          }
+        }
+      }
+    }
+
     const obj = await env.MEDIA.get(filename);
     if (obj && obj.body) {
-      return new Response(obj.body, {
-        status: 200,
-        headers: {
-          'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
-          'Cache-Control': 'public, max-age=31536000, immutable',
-          'X-Content-Type-Options': 'nosniff',
-        },
-      });
+      const headers: Record<string, string> = {
+        'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Accept-Ranges': 'bytes',
+        'X-Content-Type-Options': 'nosniff',
+      };
+      if (Number.isFinite(obj.size) && obj.size >= 0) {
+        headers['Content-Length'] = String(obj.size);
+      }
+      if (obj.etag) headers.ETag = obj.etag;
+      return new Response(obj.body, { status: 200, headers });
     }
   }
   if (env.DB) {
@@ -696,13 +808,44 @@ async function serveUpload(filename: string, env: WorkerEnv): Promise<Response> 
     if (blob?.data_base64) {
       const bytes = decodeBase64Data(blob.data_base64);
       if (bytes) {
+        const totalSize = bytes.byteLength;
+        const baseHeaders: Record<string, string> = {
+          'Content-Type': blob.content_type || 'application/octet-stream',
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          'Accept-Ranges': 'bytes',
+          'X-Content-Type-Options': 'nosniff',
+        };
+        if (isHead) {
+          baseHeaders['Content-Length'] = String(totalSize);
+          return new Response(null, { status: 200, headers: baseHeaders });
+        }
+        const parsedRange = parseHttpByteRange(rangeHeader, totalSize);
+        if (parsedRange === 'unsatisfiable') {
+          return new Response(null, {
+            status: 416,
+            headers: {
+              ...baseHeaders,
+              'Content-Range': `bytes */${totalSize}`,
+            },
+          });
+        }
+        if (parsedRange) {
+          const slice = bytes.slice(parsedRange.start, parsedRange.end + 1);
+          return new Response(slice.buffer as ArrayBuffer, {
+            status: 206,
+            headers: {
+              ...baseHeaders,
+              'Content-Range': `bytes ${parsedRange.start}-${parsedRange.end}/${totalSize}`,
+              'Content-Length': String(slice.byteLength),
+            },
+          });
+        }
         const bodyBuffer = bytes.slice().buffer as ArrayBuffer;
         return new Response(bodyBuffer, {
           status: 200,
           headers: {
-            'Content-Type': blob.content_type || 'application/octet-stream',
-            'Cache-Control': 'public, max-age=31536000, immutable',
-            'X-Content-Type-Options': 'nosniff',
+            ...baseHeaders,
+            'Content-Length': String(totalSize),
           },
         });
       }
@@ -1372,7 +1515,7 @@ export default {
     // Serve uploaded media directly from R2 (with D1 blob fallback)
     if (path.startsWith('/uploads/') && (method === 'GET' || method === 'HEAD')) {
       const filename = decodeURIComponent(path.slice('/uploads/'.length));
-      return serveUpload(filename, env);
+      return serveUpload(filename, env, request);
     }
 
     // Serve dynamic site favicon from uploaded brand logo (R2/D1)
@@ -1429,18 +1572,65 @@ export default {
       if (method === 'GET' && ct.includes('text/html')) {
         try {
           const dbForHtml = await loadState(env);
+          let html = await assetRes.text();
           const logoVersion = encodeURIComponent(
             String(dbForHtml.contentUpdatedAt || dbForHtml.siteConfig?.logoUrl || '1').slice(-18)
           );
           if (dbForHtml.siteConfig?.logoUrl) {
-            const html = (await assetRes.text()).replace(
+            html = html.replace(
               /href="\/favicon\.png"/g,
               `href="/favicon.png?v=${logoVersion}"`
             );
-            const headers = new Headers(assetRes.headers);
-            headers.delete('content-length');
-            return new Response(html, { status: assetRes.status, headers });
           }
+
+          // Collect critical media URLs to preload at byte 0 of HTML parsing
+          const preloadUrls = new Set<string>();
+          if (isPreloadableMediaUrl(dbForHtml.siteConfig?.logoUrl)) {
+            preloadUrls.add(dbForHtml.siteConfig.logoUrl.trim());
+          }
+          if (
+            dbForHtml.siteConfig?.backgroundMediaType === 'image' &&
+            isPreloadableMediaUrl(dbForHtml.siteConfig?.backgroundMediaUrl)
+          ) {
+            preloadUrls.add(dbForHtml.siteConfig.backgroundMediaUrl.trim());
+          }
+          for (const exp of dbForHtml.expeditions.slice(0, 6)) {
+            if (isPreloadableMediaUrl(exp?.imageUrl)) {
+              preloadUrls.add(exp.imageUrl.trim());
+              if (preloadUrls.size >= 6) break;
+            }
+          }
+
+          const headTags: string[] = [];
+          for (const href of preloadUrls) {
+            headTags.push(
+              `<link rel="preload" as="image" href="${escapeHtmlAttr(href)}" fetchpriority="high" />`
+            );
+          }
+
+          // Inject live public catalog state directly into HTML to eliminate flash of old seed images
+          const publicSnapshot = {
+            expeditions: dbForHtml.expeditions,
+            products: dbForHtml.products,
+            guides: dbForHtml.guides,
+            posts: dbForHtml.posts,
+            reviews: dbForHtml.reviews,
+            siteConfig: dbForHtml.siteConfig,
+            contentUpdatedAt: dbForHtml.contentUpdatedAt || {},
+          };
+          const serialized = serializeJsonForHtmlScript(publicSnapshot);
+          if (serialized.length <= 512_000) {
+            headTags.push(`<script>window.__TRIBU_INITIAL_STATE__=${serialized};</script>`);
+          }
+
+          if (headTags.length > 0 && html.includes('</head>')) {
+            html = html.replace('</head>', `    ${headTags.join('\n    ')}\n  </head>`);
+          }
+
+          const headers = new Headers(assetRes.headers);
+          headers.delete('content-length');
+          headers.set('Cache-Control', 'no-cache, must-revalidate');
+          return new Response(html, { status: assetRes.status, headers });
         } catch {
           // Serve original HTML on error
         }

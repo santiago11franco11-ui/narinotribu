@@ -10,15 +10,24 @@ export interface D1Database {
   exec(query: string): Promise<{ count: number; duration: number }>;
 }
 
-export interface R2ObjectBody {
-  body: ReadableStream | null;
+export interface R2ObjectMeta {
   httpMetadata?: { contentType?: string };
   size: number;
+  etag?: string;
+}
+
+export interface R2ObjectBody extends R2ObjectMeta {
+  body: ReadableStream | null;
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
+export interface R2GetOptions {
+  range?: { offset: number; length?: number };
+}
+
 export interface R2Bucket {
-  get(key: string): Promise<R2ObjectBody | null>;
+  head(key: string): Promise<R2ObjectMeta | null>;
+  get(key: string, options?: R2GetOptions): Promise<R2ObjectBody | null>;
   put(
     key: string,
     value: ArrayBuffer | Uint8Array | ReadableStream | string,

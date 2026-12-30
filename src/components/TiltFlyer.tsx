@@ -463,6 +463,7 @@ export function TiltFlyer({
                     showNextDepartureLabel
                     ctaLabel="Reservar"
                     headingTag="h2"
+                    priority
                   />
                 </div>
               );
@@ -508,6 +509,7 @@ export function TiltFlyer({
                 <SafeImage
                   src={exp.imageUrl}
                   alt={exp.title}
+                  priority={isSecondary}
                   className={`absolute inset-0 w-full h-full object-cover pointer-events-none transition-[filter,transform] duration-200 ${
                     isHoveredSecondary
                       ? 'brightness-[0.42] saturate-[0.72] scale-[1.03]'

@@ -59,6 +59,8 @@ export function Navbar({
               src={resolvedLogoUrl}
               alt={siteConfig.brandName}
               data-testid="custom-brand-logo"
+              decoding="async"
+              fetchPriority="high"
               onError={() => setLogoFailed(true)}
               className="w-9 h-9 rounded-lg object-contain bg-[#181F1C] border border-[#D99B26]/40 p-0.5 shrink-0"
             />
