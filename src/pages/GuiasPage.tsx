@@ -174,16 +174,16 @@ export function GuiasPage({
                 aria-hidden="true"
               />
               <span
-                className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#0B0E0D]/78 via-[#0B0E0D]/32 to-transparent pointer-events-none"
+                className="absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-[#0B0E0D]/45 via-[#0B0E0D]/15 to-transparent pointer-events-none"
                 aria-hidden="true"
               />
               <span
-                className="absolute inset-0 bg-gradient-to-t from-[#0B0E0D] via-[#0B0E0D]/72 via-[38%] to-transparent pointer-events-none"
+                className="absolute inset-x-0 bottom-0 h-[44%] bg-gradient-to-t from-[#0B0E0D]/80 via-[#0B0E0D]/32 to-transparent pointer-events-none"
                 aria-hidden="true"
               />
 
               <div className="relative z-10 h-full flex flex-col justify-between p-4">
-                <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#F3EFE6]/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#F3EFE6]/95 drop-shadow-[0_1px_5px_rgba(0,0,0,0.9)]">
                   <span className="truncate text-[#6EE2A7]">{specs.join(' · ')}</span>
                   <span className="tabular-nums shrink-0 text-[#F3EFE6]">
                     {guide.yearsExperience} años
@@ -192,14 +192,14 @@ export function GuiasPage({
 
                 <div className="space-y-2.5">
                   <div className="space-y-0.5">
-                    <p className="inline-flex items-center gap-1 text-xs text-[#EAB344] font-medium truncate max-w-full drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+                    <p className="inline-flex items-center gap-1 text-xs text-[#EAB344] font-medium truncate max-w-full drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                       <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span className="truncate">{guide.territory}</span>
                     </p>
-                    <h2 className="font-display font-bold text-lg sm:text-xl leading-tight text-[#F3EFE6] line-clamp-2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
+                    <h2 className="font-display font-bold text-lg sm:text-xl leading-tight text-[#F3EFE6] line-clamp-2 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
                       {guide.name}
                     </h2>
-                    <p className="text-xs text-[#CBD5D0] truncate">{guide.role}</p>
+                    <p className="text-xs text-[#E5ECE8] truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">{guide.role}</p>
                   </div>
 
                   <div className="pt-2.5 border-t border-[#F3EFE6]/15 flex items-center justify-between gap-2">
