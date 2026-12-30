@@ -364,7 +364,7 @@ export function CartDrawer({
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
-      className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
+      className="fixed inset-0 z-[90] flex justify-end bg-black/70 backdrop-blur-sm"
     >
       <div className="w-full max-w-md h-full bg-[#121715] border-l border-[#F3EFE6]/12 flex flex-col">
         <div className="px-6 py-5 border-b border-[#F3EFE6]/10 flex items-center justify-between">

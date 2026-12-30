@@ -506,7 +506,7 @@ export function SupportDrawer({ user, adminWhatsapp }: SupportDrawerProps) {
           onClick={(e) => {
             if (e.target === e.currentTarget) handleClose();
           }}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4"
+          className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4"
         >
           <div className="w-full max-w-lg lg:max-w-4xl max-h-[90vh] flex flex-col overflow-hidden rounded-2xl border border-[#F3EFE6]/12 bg-[#121715] shadow-2xl">
             {/* Sticky header with always-visible close X */}

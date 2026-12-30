@@ -133,7 +133,7 @@ export function ComprobantePreviewModal({
       aria-modal="true"
       aria-labelledby="comprobante-preview-title"
       data-testid="comprobante-preview-modal"
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/85 p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/85 p-3 sm:p-5 overflow-y-auto"
       onClick={onClose}
     >
       <div

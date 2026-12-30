@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Crop,
@@ -364,13 +365,13 @@ export function ImageCropModal({
   const imgDisplayW = naturalSize ? naturalSize.w * baseCoverScale * zoom : 0;
   const imgDisplayH = naturalSize ? naturalSize.h * baseCoverScale * zoom : 0;
 
-  return (
+  const modalNode = (
     <div
       data-testid="image-crop-modal"
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
       onClick={() => {
         if (!busy) onCancel();
       }}
@@ -592,4 +593,6 @@ export function ImageCropModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }

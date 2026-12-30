@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Calendar,
@@ -1102,82 +1103,87 @@ export function QrPassCard({
         </div>
       </div>
 
-      {previewOpen && hasSafeReceipt && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Vista previa de comprobante de pago"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-          onClick={() => setPreviewOpen(false)}
-        >
+      {previewOpen &&
+        hasSafeReceipt &&
+        createPortal(
           <div
-            className="relative max-w-2xl w-full rounded-2xl border border-[#F3EFE6]/15 bg-[#121715] p-4 space-y-3"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Vista previa de comprobante de pago"
+            className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/80 p-4"
+            onClick={() => setPreviewOpen(false)}
           >
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-[#F3EFE6] truncate">
-                Comprobante · {reservation.code}
-              </p>
-              <button
-                type="button"
-                onClick={() => setPreviewOpen(false)}
-                className="p-1.5 rounded-lg text-[#9AA59F] hover:text-[#F3EFE6] hover:bg-[#181F1C]"
-                aria-label="Cerrar vista previa"
-              >
-                <X className="w-4 h-4" />
-              </button>
+            <div
+              className="relative max-w-2xl w-full rounded-2xl border border-[#F3EFE6]/15 bg-[#121715] p-4 space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-[#F3EFE6] truncate">
+                  Comprobante · {reservation.code}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPreviewOpen(false)}
+                  className="p-1.5 rounded-lg text-[#9AA59F] hover:text-[#F3EFE6] hover:bg-[#181F1C]"
+                  aria-label="Cerrar vista previa"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="rounded-xl overflow-hidden bg-black/60 flex items-center justify-center max-h-[75vh]">
+                {reservation.paymentReceiptKind === 'video' ? (
+                  <video
+                    src={resolvedReceipt.src || reservation.paymentReceiptUrl}
+                    controls
+                    className="max-h-[70vh] w-full object-contain"
+                  />
+                ) : (
+                  <img
+                    src={resolvedReceipt.src || reservation.paymentReceiptUrl}
+                    onError={resolvedReceipt.onError}
+                    alt={`Comprobante de pago ${reservation.code}`}
+                    className="max-h-[70vh] w-full object-contain"
+                  />
+                )}
+              </div>
             </div>
-            <div className="rounded-xl overflow-hidden bg-black/60 flex items-center justify-center max-h-[75vh]">
-              {reservation.paymentReceiptKind === 'video' ? (
-                <video
-                  src={resolvedReceipt.src || reservation.paymentReceiptUrl}
-                  controls
-                  className="max-h-[70vh] w-full object-contain"
-                />
-              ) : (
-                <img
-                  src={resolvedReceipt.src || reservation.paymentReceiptUrl}
-                  onError={resolvedReceipt.onError}
-                  alt={`Comprobante de pago ${reservation.code}`}
-                  className="max-h-[70vh] w-full object-contain"
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
-      {previewEntry && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Vista previa ${formatPaymentOrderLabel(previewEntry.paymentOrder)}`}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-          onClick={() => setPreviewEntry(null)}
-        >
+      {previewEntry &&
+        createPortal(
           <div
-            className="relative max-w-2xl w-full rounded-2xl border border-[#F3EFE6]/15 bg-[#121715] p-4 space-y-3"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Vista previa ${formatPaymentOrderLabel(previewEntry.paymentOrder)}`}
+            className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/80 p-4"
+            onClick={() => setPreviewEntry(null)}
           >
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-[#F3EFE6] truncate">
-                {formatPaymentOrderLabel(previewEntry.paymentOrder)} · {formatCOP(previewEntry.amountCOP)} · {reservation.code}
-              </p>
-              <button
-                type="button"
-                onClick={() => setPreviewEntry(null)}
-                className="p-1.5 rounded-lg text-[#9AA59F] hover:text-[#F3EFE6] hover:bg-[#181F1C]"
-                aria-label="Cerrar vista previa"
-              >
-                <X className="w-4 h-4" />
-              </button>
+            <div
+              className="relative max-w-2xl w-full rounded-2xl border border-[#F3EFE6]/15 bg-[#121715] p-4 space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-[#F3EFE6] truncate">
+                  {formatPaymentOrderLabel(previewEntry.paymentOrder)} · {formatCOP(previewEntry.amountCOP)} · {reservation.code}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPreviewEntry(null)}
+                  className="p-1.5 rounded-lg text-[#9AA59F] hover:text-[#F3EFE6] hover:bg-[#181F1C]"
+                  aria-label="Cerrar vista previa"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="rounded-xl overflow-hidden bg-black/60 flex items-center justify-center max-h-[75vh]">
+                <PaymentEntryPreviewMedia entry={previewEntry} />
+              </div>
             </div>
-            <div className="rounded-xl overflow-hidden bg-black/60 flex items-center justify-center max-h-[75vh]">
-              <PaymentEntryPreviewMedia entry={previewEntry} />
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* Real scannable QR Code (qrcode.react) */}
       <div

@@ -449,7 +449,7 @@ export function PrivateGuideBookingModal({
         onClick={(e) => {
           if (e.target === e.currentTarget && !pendingCrop) onClose();
         }}
-        className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-3 sm:p-4"
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-3 sm:p-4"
       >
         <div className="w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden rounded-2xl border border-[#F3EFE6]/12 bg-[#121715] shadow-2xl">
           {/* Header */}
