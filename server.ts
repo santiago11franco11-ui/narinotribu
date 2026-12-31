@@ -5133,12 +5133,29 @@ async function startServer() {
     return res.status(201).json({ comment, post });
   });
 
-  // Public user reviews (Quiénes Somos)
+  // Public user reviews (Quiénes Somos) — 1 review per registered account; editable only if rating <= 4
   app.post('/api/reviews', (req, res) => {
-    const { authorName = '', originCity = 'Pasto, Nariño', expeditionName = '', rating = 5, comment = '' } =
+    const { originCity = 'Pasto, Nariño', expeditionName = '', rating = 5, comment = '' } =
       req.body ?? {};
     const { user: sessionUser } = getSession(req);
-    const finalAuthor = sessionUser ? sessionUser.fullName : String(authorName).trim();
+    if (!sessionUser?.id) {
+      return res.status(401).json({
+        message: 'Inicia sesión con tu cuenta registrada para dejar tu reseña.',
+      });
+    }
+
+    const existing = db.reviews.find((r) => r.authorUserId && r.authorUserId === sessionUser.id);
+    if (existing) {
+      return res.status(409).json({
+        message:
+          existing.rating <= 4
+            ? 'Tu cuenta ya tiene una reseña registrada. Puedes modificarla desde el botón «Modificar reseña».'
+            : 'Tu cuenta ya publicó una reseña. Solo se permite una reseña por cuenta registrada.',
+        existingReviewId: existing.id,
+      });
+    }
+
+    const finalAuthor = sessionUser.fullName;
     const numericRating = Math.round(Number(rating));
     const errors = validateReviewInput({
       authorName: finalAuthor,
@@ -5154,7 +5171,7 @@ async function startServer() {
     const review: UserReview = {
       id: `rev-${crypto.randomUUID().slice(0, 8)}`,
       authorName: finalAuthor,
-      originCity: String(originCity || 'Nariño').trim(),
+      originCity: String(originCity || sessionUser.city || 'Nariño').trim(),
       expeditionName: String(expeditionName).trim(),
       rating: numericRating,
       comment: String(comment).trim(),
@@ -5164,12 +5181,70 @@ async function startServer() {
         year: 'numeric',
       }).format(new Date()),
       featured: false,
-      ...(sessionUser?.id ? { authorUserId: sessionUser.id } : {}),
+      authorUserId: sessionUser.id,
     };
 
     db.reviews.unshift(review);
     saveDatabase(db);
     return res.status(201).json({ review });
+  });
+
+  app.patch('/api/reviews/:id', (req, res) => {
+    const { user: sessionUser } = getSession(req);
+    if (!sessionUser?.id) {
+      return res.status(401).json({
+        message: 'Inicia sesión con tu cuenta registrada para modificar tu reseña.',
+      });
+    }
+
+    const reviewId = String(req.params.id || '').trim();
+    const existing = db.reviews.find((r) => r.id === reviewId);
+    if (!existing) {
+      return res.status(404).json({ message: 'Reseña no encontrada.' });
+    }
+
+    if (!existing.authorUserId || existing.authorUserId !== sessionUser.id) {
+      return res.status(403).json({ message: 'Solo puedes modificar tu propia reseña.' });
+    }
+
+    if (existing.rating > 4) {
+      return res.status(403).json({
+        message: 'Solo puedes modificar tu reseña si su calificación actual es de 4 estrellas o menos.',
+      });
+    }
+
+    const {
+      originCity = existing.originCity,
+      expeditionName = existing.expeditionName,
+      rating = existing.rating,
+      comment = existing.comment,
+    } = req.body ?? {};
+    const numericRating = Math.round(Number(rating));
+    const errors = validateReviewInput({
+      authorName: sessionUser.fullName,
+      expeditionName: String(expeditionName),
+      rating: numericRating,
+      comment: String(comment),
+    });
+
+    if (Object.keys(errors).length > 0) {
+      return res.status(400).json({ message: 'Revisa los campos de tu reseña.', errors });
+    }
+
+    existing.authorName = sessionUser.fullName;
+    existing.originCity = String(originCity || sessionUser.city || 'Nariño').trim();
+    existing.expeditionName = String(expeditionName).trim();
+    existing.rating = numericRating;
+    existing.comment = String(comment).trim();
+    existing.dateLabel = new Intl.DateTimeFormat('es-CO', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).format(new Date());
+    existing.featured = false;
+
+    saveDatabase(db);
+    return res.json({ review: existing });
   });
 
   // Support media upload (photos for receipts <= 5 MB, videos/audio <= 15 MB)

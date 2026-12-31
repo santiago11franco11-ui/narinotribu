@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Award,
   CheckCircle2,
   Eye,
+  LogIn,
   MapPin,
   MessageSquarePlus,
+  Pencil,
   ShieldCheck,
   Star,
   Users,
@@ -21,7 +23,7 @@ import {
   resolveAboutDescription,
   validateReviewInput,
 } from '../utils/tribuLogic';
-import type { AboutContent, Expedition, MemberUser, UserReview } from '../types/tribu';
+import type { AboutContent, Expedition, MemberUser, RoutePath, UserReview } from '../types/tribu';
 
 interface AboutSectionProps {
   about: AboutContent;
@@ -29,6 +31,8 @@ interface AboutSectionProps {
   expeditions: Expedition[];
   user: MemberUser | null;
   onReviewCreated: (review: UserReview) => void;
+  onReviewUpdated: (review: UserReview) => void;
+  onNavigate?: (path: RoutePath) => void;
 }
 
 const MY_REVIEWS_STORAGE_KEY = 'narino_tribu_my_reviews_v1';
@@ -62,25 +66,42 @@ export function AboutSection({
   expeditions,
   user,
   onReviewCreated,
+  onReviewUpdated,
+  onNavigate,
 }: AboutSectionProps) {
   const [formOpen, setFormOpen] = useState(false);
-  const [authorName, setAuthorName] = useState(user?.fullName || '');
+  const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
   const [originCity, setOriginCity] = useState(user?.city || 'Pasto, Nariño');
   const [expeditionName, setExpeditionName] = useState(expeditions[0]?.title || '');
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [submittedOk, setSubmittedOk] = useState(false);
+  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [myLocalReviews, setMyLocalReviews] = useState<UserReview[]>(() => readMySavedReviews());
   const [rntModalOpen, setRntModalOpen] = useState(false);
   const [rntZoomed, setRntZoomed] = useState(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   const formattedRnt = formatRntDisplayNumber(about.rntNumber);
   const certificateUrl =
     about.rntCertificateImageUrl && isSafeMediaUrl(about.rntCertificateImageUrl)
       ? about.rntCertificateImageUrl
       : '';
+
+  useEffect(() => {
+    if (user?.city && !editingReviewId) {
+      setOriginCity(user.city);
+    }
+  }, [user?.city, editingReviewId]);
+
+  useEffect(() => {
+    if (!user) {
+      setFormOpen(false);
+      setEditingReviewId(null);
+      setErrors({});
+    }
+  }, [user]);
 
   useEffect(() => {
     if (!rntModalOpen) return;
@@ -94,38 +115,91 @@ export function AboutSection({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [rntModalOpen]);
 
-  const myLocalIds = new Set(myLocalReviews.map((r) => r.id));
+  // Only tie cached local reviews to the currently authenticated account to prevent cross-account bleed.
+  const myAccountLocalReviews = user?.id
+    ? myLocalReviews.filter((r) => r.authorUserId === user.id)
+    : [];
+  const myAccountLocalIds = new Set(myAccountLocalReviews.map((r) => r.id));
+
   const verifiedReviews = reviews.filter((r) => r.featured);
   const mergedVisibleMap = new Map<string, UserReview>();
   for (const r of reviews) {
-    const isMine =
-      (user?.id && r.authorUserId && r.authorUserId === user.id) || myLocalIds.has(r.id);
-    if (r.featured || isMine) {
+    const isMineForCurrentUser = Boolean(
+      user?.id && ((r.authorUserId && r.authorUserId === user.id) || myAccountLocalIds.has(r.id))
+    );
+    if (r.featured || isMineForCurrentUser) {
       mergedVisibleMap.set(r.id, r);
     }
   }
-  // Ensure author still sees their own newly posted pending review even after reloading as guest
-  for (const localRev of myLocalReviews) {
+  for (const localRev of myAccountLocalReviews) {
     if (!mergedVisibleMap.has(localRev.id)) {
       const serverMatch = reviews.find((r) => r.id === localRev.id);
-      if (serverMatch) {
-        mergedVisibleMap.set(serverMatch.id, serverMatch);
-      } else {
-        mergedVisibleMap.set(localRev.id, localRev);
-      }
+      mergedVisibleMap.set(localRev.id, serverMatch || localRev);
     }
   }
   const visibleReviews = Array.from(mergedVisibleMap.values());
+
+  // The single review belonging to the signed-in account (if any).
+  const myExistingReview = user?.id
+    ? visibleReviews.find(
+        (r) => r.authorUserId === user.id || myAccountLocalIds.has(r.id)
+      ) || null
+    : null;
+  const canEditMyReview = Boolean(myExistingReview && myExistingReview.rating <= 4);
+
   const avgRating =
     verifiedReviews.length > 0
       ? (verifiedReviews.reduce((sum, r) => sum + r.rating, 0) / verifiedReviews.length).toFixed(1)
       : '5.0';
 
+  const openCreateForm = () => {
+    if (!user) {
+      onNavigate?.('/acceso');
+      return;
+    }
+    if (myExistingReview) {
+      if (myExistingReview.rating <= 4) {
+        openEditForm(myExistingReview);
+      }
+      return;
+    }
+    setEditingReviewId(null);
+    setOriginCity(user.city || 'Pasto, Nariño');
+    setExpeditionName(expeditions[0]?.title || '');
+    setRating(5);
+    setComment('');
+    setErrors({});
+    setFeedbackMsg(null);
+    setFormOpen(true);
+    setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
+
+  const openEditForm = (rev: UserReview) => {
+    if (!user || rev.rating > 4) return;
+    setEditingReviewId(rev.id);
+    setOriginCity(rev.originCity || user.city || 'Pasto, Nariño');
+    setExpeditionName(rev.expeditionName || expeditions[0]?.title || '');
+    setRating(rev.rating);
+    setComment(rev.comment);
+    setErrors({});
+    setFeedbackMsg(null);
+    setFormOpen(true);
+    setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
+
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    const effectiveAuthor = user ? user.fullName : authorName;
+    if (!user) {
+      onNavigate?.('/acceso');
+      return;
+    }
+
     const localErrors = validateReviewInput({
-      authorName: effectiveAuthor,
+      authorName: user.fullName,
       expeditionName,
       rating,
       comment,
@@ -138,24 +212,48 @@ export function AboutSection({
     setErrors({});
     setSubmitting(true);
     try {
-      const { review } = await tribuApi.createReview({
-        authorName: effectiveAuthor,
-        originCity,
-        expeditionName,
-        rating,
-        comment,
-      });
-      saveMyReviewLocally(review);
-      setMyLocalReviews((prev) => [review, ...prev.filter((r) => r.id !== review.id)].slice(0, 20));
-      onReviewCreated(review);
-      setComment('');
-      setSubmittedOk(true);
-      setFormOpen(false);
+      if (editingReviewId) {
+        const { review } = await tribuApi.updateReview(editingReviewId, {
+          originCity,
+          expeditionName,
+          rating,
+          comment,
+        });
+        saveMyReviewLocally(review);
+        setMyLocalReviews((prev) => [review, ...prev.filter((r) => r.id !== review.id)].slice(0, 20));
+        onReviewUpdated(review);
+        setEditingReviewId(null);
+        setFormOpen(false);
+        setFeedbackMsg(
+          review.rating <= 4
+            ? '¡Listo! Tu reseña fue actualizada y quedó pendiente de verificación del administrador. Puedes seguir modificándola mientras tenga 4 estrellas o menos.'
+            : '¡Gracias! Tu reseña fue actualizada a 5 estrellas y quedó pendiente de verificación del administrador para mostrarse públicamente.'
+        );
+      } else {
+        const { review } = await tribuApi.createReview({
+          authorName: user.fullName,
+          originCity,
+          expeditionName,
+          rating,
+          comment,
+        });
+        saveMyReviewLocally(review);
+        setMyLocalReviews((prev) => [review, ...prev.filter((r) => r.id !== review.id)].slice(0, 20));
+        onReviewCreated(review);
+        setComment('');
+        setFormOpen(false);
+        setFeedbackMsg(
+          '¡Gracias por tu reseña! Ya puedes verla aquí y aparecerá para toda la comunidad una vez el administrador la verifique.'
+        );
+      }
     } catch (err) {
       if (err instanceof ApiError && err.errors) {
         setErrors(err.errors);
       } else {
-        setErrors({ general: err instanceof Error ? err.message : 'No se pudo publicar tu reseña.' });
+        setErrors({
+          general:
+            err instanceof Error ? err.message : 'No se pudo guardar tu reseña.',
+        });
       }
     } finally {
       setSubmitting(false);
@@ -433,61 +531,117 @@ export function AboutSection({
             <h3 className="font-display text-2xl font-bold text-[#F3EFE6]">
               Comentarios y reseñas de caminantes
             </h3>
+            <p className="text-xs text-[#9AA59F]">
+              Una reseña por cuenta registrada. Si tu calificación es de 4 estrellas o menos, podrás modificarla.
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setFormOpen((v) => !v);
-              setSubmittedOk(false);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#D99B26]/50 bg-[#181F1C] text-xs font-semibold text-[#EAB344] hover:bg-[#D99B26] hover:text-[#0B0E0D] transition-colors self-start sm:self-auto"
-          >
-            <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />
-            {formOpen ? 'Cerrar formulario' : 'Compartir mi experiencia'}
-          </button>
+
+          {!user ? (
+            <button
+              type="button"
+              data-testid="review-login-cta"
+              onClick={() => onNavigate?.('/acceso')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#D99B26]/50 bg-[#181F1C] text-xs font-semibold text-[#EAB344] hover:bg-[#D99B26] hover:text-[#0B0E0D] transition-colors self-start sm:self-auto"
+            >
+              <LogIn className="w-4 h-4" aria-hidden="true" />
+              Inicia sesión para dejar tu reseña
+            </button>
+          ) : !myExistingReview ? (
+            <button
+              type="button"
+              data-testid="review-open-form-button"
+              onClick={() => {
+                if (formOpen) {
+                  setFormOpen(false);
+                  setEditingReviewId(null);
+                } else {
+                  openCreateForm();
+                }
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#D99B26]/50 bg-[#181F1C] text-xs font-semibold text-[#EAB344] hover:bg-[#D99B26] hover:text-[#0B0E0D] transition-colors self-start sm:self-auto"
+            >
+              <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />
+              {formOpen ? 'Cerrar formulario' : 'Compartir mi experiencia'}
+            </button>
+          ) : canEditMyReview ? (
+            <button
+              type="button"
+              data-testid="review-edit-header-button"
+              onClick={() => {
+                if (formOpen && editingReviewId === myExistingReview.id) {
+                  setFormOpen(false);
+                  setEditingReviewId(null);
+                } else {
+                  openEditForm(myExistingReview);
+                }
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#D99B26]/55 bg-[#181F1C] text-xs font-semibold text-[#EAB344] hover:bg-[#D99B26] hover:text-[#0B0E0D] transition-colors self-start sm:self-auto"
+            >
+              <Pencil className="w-4 h-4" aria-hidden="true" />
+              {formOpen && editingReviewId === myExistingReview.id
+                ? 'Cerrar edición'
+                : 'Modificar mi reseña'}
+            </button>
+          ) : (
+            <div
+              data-testid="review-already-submitted-badge"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#3E9E6E]/40 bg-[#181F1C] text-xs font-medium text-[#3E9E6E] self-start sm:self-auto"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              Ya enviaste tu reseña (1 por cuenta)
+            </div>
+          )}
         </div>
 
-        {submittedOk && (
+        {feedbackMsg && (
           <div
             data-testid="review-confirmation"
             className="rounded-xl border border-[#3E9E6E]/40 bg-[#181F1C] px-4 py-3 flex items-center gap-2.5 text-sm text-[#F3EFE6]"
           >
             <CheckCircle2 className="w-4 h-4 text-[#3E9E6E] shrink-0" aria-hidden="true" />
-            <span>
-              ¡Gracias por tu reseña! Ya puedes verla aquí y aparecerá para toda la comunidad una vez el administrador la verifique.
-            </span>
+            <span>{feedbackMsg}</span>
           </div>
         )}
 
-        {formOpen && (
+        {formOpen && user && (
           <form
+            ref={formRef}
             onSubmit={handleSubmitReview}
             noValidate
+            data-testid="review-form"
             className="rounded-2xl border border-[#F3EFE6]/12 bg-[#121715] p-6 space-y-4"
           >
-            <h4 className="font-display text-lg font-bold text-[#F3EFE6]">
-              Cuéntale a la comunidad cómo fue tu ruta
-            </h4>
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h4 className="font-display text-lg font-bold text-[#F3EFE6]">
+                  {editingReviewId
+                    ? 'Modifica tu reseña'
+                    : 'Cuéntale a la comunidad cómo fue tu ruta'}
+                </h4>
+                <p className="text-xs text-[#9AA59F]">
+                  Publicando como <span className="text-[#F3EFE6] font-medium">{user.fullName}</span>
+                  {editingReviewId
+                    ? ' · Al guardar, volverá a quedar pendiente de verificación del administrador.'
+                    : ' · Solo se permite una reseña por cuenta registrada.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setFormOpen(false);
+                  setEditingReviewId(null);
+                  setErrors({});
+                }}
+                aria-label="Cerrar formulario de reseña"
+                className="p-1.5 rounded-lg border border-[#F3EFE6]/15 bg-[#0B0E0D] text-[#9AA59F] hover:text-[#F3EFE6]"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
             {errors.general && <p className="text-xs text-red-400">{errors.general}</p>}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {!user && (
-                <div>
-                  <label htmlFor="rev-author" className="block text-xs font-medium text-[#F3EFE6] mb-1">
-                    Tu nombre
-                  </label>
-                  <input
-                    id="rev-author"
-                    type="text"
-                    value={authorName}
-                    onChange={(e) => setAuthorName(e.target.value)}
-                    placeholder="Ej. Andrés Paz"
-                    className="w-full rounded-lg border border-[#F3EFE6]/15 bg-[#0B0E0D] px-3 py-2 text-sm text-[#F3EFE6]"
-                  />
-                  {errors.authorName && <p className="text-xs text-red-400 mt-1">{errors.authorName}</p>}
-                </div>
-              )}
-
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="rev-city" className="block text-xs font-medium text-[#F3EFE6] mb-1">
                   Ciudad de origen
@@ -545,6 +699,7 @@ export function AboutSection({
                     />
                   </button>
                 ))}
+                <span className="ml-2 text-xs font-mono text-[#EAB344]">{rating} / 5</span>
               </div>
             </div>
 
@@ -563,55 +718,106 @@ export function AboutSection({
               {errors.comment && <p className="text-xs text-red-400 mt-1">{errors.comment}</p>}
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-5 py-2.5 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-xs font-semibold hover:bg-[#EAB344] disabled:opacity-60"
-            >
-              {submitting ? 'Publicando...' : 'Publicar reseña'}
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-5 py-2.5 rounded-lg bg-[#D99B26] text-[#0B0E0D] text-xs font-semibold hover:bg-[#EAB344] disabled:opacity-60"
+              >
+                {submitting
+                  ? editingReviewId
+                    ? 'Guardando cambios...'
+                    : 'Publicando...'
+                  : editingReviewId
+                    ? 'Guardar modificación'
+                    : 'Publicar reseña'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFormOpen(false);
+                  setEditingReviewId(null);
+                  setErrors({});
+                }}
+                className="px-4 py-2.5 rounded-lg border border-[#F3EFE6]/15 bg-[#0B0E0D] text-xs font-medium text-[#9AA59F] hover:text-[#F3EFE6]"
+              >
+                Cancelar
+              </button>
+            </div>
           </form>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {visibleReviews.map((rev) => (
-            <article
-              key={rev.id}
-              data-testid="review-card"
-              className="rounded-xl border border-[#F3EFE6]/10 bg-[#121715]/90 p-5 flex flex-col justify-between gap-4"
-            >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-0.5" aria-label={`Calificación ${rev.rating} de 5`}>
-                    {Array.from({ length: 5 }, (_, idx) => (
-                      <Star
-                        key={idx}
-                        className={`w-3.5 h-3.5 ${
-                          idx < rev.rating ? 'fill-[#D99B26] text-[#D99B26]' : 'text-[#9AA59F]/30'
-                        }`}
-                        aria-hidden="true"
-                      />
-                    ))}
-                  </div>
-                  <span className="text-[11px] font-mono text-[#9AA59F]">{rev.dateLabel}</span>
-                </div>
-                <p className="text-sm text-[#F3EFE6]/90 leading-relaxed">“{rev.comment}”</p>
-              </div>
+          {visibleReviews.map((rev) => {
+            const isMine = Boolean(
+              user?.id && (rev.authorUserId === user.id || myAccountLocalIds.has(rev.id))
+            );
+            const showEditButton = isMine && rev.rating <= 4;
 
-              <div className="pt-3 border-t border-[#F3EFE6]/10 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-[#F3EFE6] truncate">{rev.authorName}</p>
-                  {!rev.featured && (
-                    <span className="shrink-0 rounded border border-[#D99B26]/45 bg-[#D99B26]/12 px-1.5 py-0.5 text-[10px] font-mono text-[#EAB344]">
-                      Pendiente de verificación
-                    </span>
+            return (
+              <article
+                key={rev.id}
+                data-testid="review-card"
+                className={`rounded-xl border p-5 flex flex-col justify-between gap-4 ${
+                  isMine
+                    ? 'border-[#D99B26]/35 bg-[#161C19]/95'
+                    : 'border-[#F3EFE6]/10 bg-[#121715]/90'
+                }`}
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-0.5" aria-label={`Calificación ${rev.rating} de 5`}>
+                      {Array.from({ length: 5 }, (_, idx) => (
+                        <Star
+                          key={idx}
+                          className={`w-3.5 h-3.5 ${
+                            idx < rev.rating ? 'fill-[#D99B26] text-[#D99B26]' : 'text-[#9AA59F]/30'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      ))}
+                    </div>
+                    <span className="text-[11px] font-mono text-[#9AA59F]">{rev.dateLabel}</span>
+                  </div>
+                  <p className="text-sm text-[#F3EFE6]/90 leading-relaxed">“{rev.comment}”</p>
+                </div>
+
+                <div className="pt-3 border-t border-[#F3EFE6]/10 space-y-2">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p className="text-sm font-semibold text-[#F3EFE6] truncate">
+                        {rev.authorName}
+                        {isMine && (
+                          <span className="ml-1.5 text-[10px] font-mono text-[#3E9E6E]">
+                            (Tu reseña)
+                          </span>
+                        )}
+                      </p>
+                      {!rev.featured && (
+                        <span className="shrink-0 rounded border border-[#D99B26]/45 bg-[#D99B26]/12 px-1.5 py-0.5 text-[10px] font-mono text-[#EAB344]">
+                          Pendiente de verificación
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#9AA59F]">{rev.originCity}</p>
+                    <p className="text-[11px] font-mono text-[#EAB344] truncate">{rev.expeditionName}</p>
+                  </div>
+
+                  {showEditButton && (
+                    <button
+                      type="button"
+                      data-testid="review-card-edit-button"
+                      onClick={() => openEditForm(rev)}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#D99B26]/45 bg-[#0B0E0D] text-xs font-semibold text-[#EAB344] hover:bg-[#D99B26] hover:text-[#0B0E0D] transition-colors"
+                    >
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      Modificar reseña
+                    </button>
                   )}
                 </div>
-                <p className="text-xs text-[#9AA59F]">{rev.originCity}</p>
-                <p className="text-[11px] font-mono text-[#EAB344] truncate">{rev.expeditionName}</p>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       </div>
     </section>

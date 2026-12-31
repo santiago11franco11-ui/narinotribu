@@ -30,6 +30,7 @@ interface HomePageProps {
   onSelectExpedition: (exp: Expedition) => void;
   onSelectPost: (post: CommunityPost) => void;
   onReviewCreated: (review: UserReview) => void;
+  onReviewUpdated: (review: UserReview) => void;
   onNavigate: (path: RoutePath) => void;
 }
 
@@ -48,6 +49,7 @@ export function HomePage({
   onSelectExpedition,
   onSelectPost,
   onReviewCreated,
+  onReviewUpdated,
   onNavigate,
 }: HomePageProps) {
   const safeExpeditions = Array.isArray(expeditions) ? expeditions : [];
@@ -240,6 +242,8 @@ export function HomePage({
         expeditions={expeditions}
         user={user}
         onReviewCreated={onReviewCreated}
+        onReviewUpdated={onReviewUpdated}
+        onNavigate={onNavigate}
       />
 
       {/* Del Feed Comunidad */}

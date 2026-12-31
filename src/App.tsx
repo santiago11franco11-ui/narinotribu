@@ -1140,7 +1140,17 @@ export default function App() {
             onNextTrack={handleNextTrack}
             onSelectExpedition={setSelectedExpedition}
             onSelectPost={(post) => setSelectedPostId(post.id)}
-            onReviewCreated={(newRev) => setReviews((prev) => [newRev, ...prev])}
+            onReviewCreated={(newRev) =>
+              setReviews((prev) => [newRev, ...prev.filter((r) => r.id !== newRev.id)])
+            }
+            onReviewUpdated={(updatedRev) =>
+              setReviews((prev) => {
+                const exists = prev.some((r) => r.id === updatedRev.id);
+                return exists
+                  ? prev.map((r) => (r.id === updatedRev.id ? updatedRev : r))
+                  : [updatedRev, ...prev];
+              })
+            }
             onNavigate={navigate}
           />
         ) : (

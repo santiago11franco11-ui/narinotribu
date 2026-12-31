@@ -1406,9 +1406,22 @@ export async function handleStaticCloudRequest(
     return ok({ posts: nextPosts });
   }
 
-  // Reviews CRUD
+  // Reviews CRUD (1 review per registered account; editable only if rating <= 4)
   if (path === '/api/reviews' && method === 'POST') {
+    const uid = auth.currentUser?.uid;
+    if (!uid) {
+      return fail('Inicia sesión con tu cuenta registrada para dejar tu reseña.', 401);
+    }
     const state = await loadMergedSiteState();
+    const existing = state.reviews.find((r) => r.authorUserId && r.authorUserId === uid);
+    if (existing) {
+      return fail(
+        existing.rating <= 4
+          ? 'Tu cuenta ya tiene una reseña registrada. Puedes modificarla desde el botón «Modificar reseña».'
+          : 'Tu cuenta ya publicó una reseña. Solo se permite una reseña por cuenta registrada.',
+        409
+      );
+    }
     const review: UserReview = {
       id: makeShortId('rev'),
       authorName: String(body.authorName || auth.currentUser?.displayName || 'Caminante'),
@@ -1418,10 +1431,44 @@ export async function handleStaticCloudRequest(
       comment: String(body.comment || ''),
       dateLabel: formatDateISOToSpanishLabel(new Date().toISOString().slice(0, 10)),
       featured: false,
+      authorUserId: uid,
     };
     const nextReviews = [review, ...state.reviews];
     await syncReviewsToCloud(nextReviews);
     return ok({ review, reviews: nextReviews }, 201);
+  }
+
+  const ownReviewMatch = path.match(/^\/api\/reviews\/([^/]+)$/);
+  if (ownReviewMatch && (method === 'PATCH' || method === 'PUT')) {
+    const uid = auth.currentUser?.uid;
+    if (!uid) {
+      return fail('Inicia sesión con tu cuenta registrada para modificar tu reseña.', 401);
+    }
+    const id = decodeURIComponent(ownReviewMatch[1]);
+    const state = await loadMergedSiteState();
+    const existing = state.reviews.find((r) => r.id === id);
+    if (!existing) return fail('Reseña no encontrada.', 404);
+    if (!existing.authorUserId || existing.authorUserId !== uid) {
+      return fail('Solo puedes modificar tu propia reseña.', 403);
+    }
+    if (existing.rating > 4) {
+      return fail(
+        'Solo puedes modificar tu reseña si su calificación actual es de 4 estrellas o menos.',
+        403
+      );
+    }
+    const updated: UserReview = {
+      ...existing,
+      originCity: String(body.originCity ?? existing.originCity),
+      expeditionName: String(body.expeditionName ?? existing.expeditionName),
+      rating: Math.max(1, Math.min(5, Math.round(Number(body.rating ?? existing.rating) || 5))),
+      comment: String(body.comment ?? existing.comment),
+      dateLabel: formatDateISOToSpanishLabel(new Date().toISOString().slice(0, 10)),
+      featured: false,
+    };
+    const nextReviews = state.reviews.map((r) => (r.id === id ? updated : r));
+    await syncReviewsToCloud(nextReviews);
+    return ok({ review: updated, reviews: nextReviews });
   }
 
   const reviewMatch = path.match(/^\/api\/admin\/reviews\/([^/]+)$/);

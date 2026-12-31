@@ -3085,20 +3085,119 @@ export default {
       }
 
       if (path === '/api/reviews' && method === 'POST') {
+        if (!session.user?.id) {
+          return json(
+            { message: 'Inicia sesión con tu cuenta registrada para dejar tu reseña.' },
+            401
+          );
+        }
+        const existing = db.reviews.find(
+          (r) => r.authorUserId && r.authorUserId === session.user?.id
+        );
+        if (existing) {
+          return json(
+            {
+              message:
+                existing.rating <= 4
+                  ? 'Tu cuenta ya tiene una reseña registrada. Puedes modificarla desde el botón «Modificar reseña».'
+                  : 'Tu cuenta ya publicó una reseña. Solo se permite una reseña por cuenta registrada.',
+              existingReviewId: existing.id,
+            },
+            409
+          );
+        }
+        const comment = String(body.comment || '').trim();
+        const expeditionName = String(body.expeditionName || 'Expedición Nariño Tribu').trim();
+        if (comment.length < 10) {
+          return json(
+            {
+              message: 'Completa tu reseña.',
+              errors: { comment: 'Cuéntanos un poco más de tu experiencia (mín. 10 caracteres).' },
+            },
+            400
+          );
+        }
+        if (expeditionName.length < 2) {
+          return json(
+            {
+              message: 'Completa tu reseña.',
+              errors: { expeditionName: 'Indica qué expedición realizaste.' },
+            },
+            400
+          );
+        }
         const review: UserReview = {
           id: makeShortId('rev'),
-          authorName: String(body.authorName || session.user?.fullName || 'Caminante').trim(),
-          originCity: String(body.originCity || session.user?.city || 'Pasto, Nariño').trim(),
-          expeditionName: String(body.expeditionName || 'Expedición Nariño Tribu').trim(),
-          rating: Math.min(5, Math.max(1, Number(body.rating) || 5)),
-          comment: String(body.comment || '').trim(),
+          authorName: session.user.fullName || 'Caminante',
+          originCity: String(body.originCity || session.user.city || 'Pasto, Nariño').trim(),
+          expeditionName,
+          rating: Math.min(5, Math.max(1, Math.round(Number(body.rating) || 5))),
+          comment,
           dateLabel: formatDateISOToSpanishLabel(new Date().toISOString().slice(0, 10)),
           featured: false,
-          ...(session.user?.id ? { authorUserId: session.user.id } : {}),
+          authorUserId: session.user.id,
         };
         db.reviews.unshift(review);
         await saveState(env, db);
         return json({ review }, 201);
+      }
+
+      const ownReviewMatch = path.match(/^\/api\/reviews\/([^/]+)$/);
+      if (ownReviewMatch && (method === 'PATCH' || method === 'PUT')) {
+        if (!session.user?.id) {
+          return json(
+            { message: 'Inicia sesión con tu cuenta registrada para modificar tu reseña.' },
+            401
+          );
+        }
+        const reviewId = decodeURIComponent(ownReviewMatch[1]);
+        const existing = db.reviews.find((r) => r.id === reviewId);
+        if (!existing) {
+          return json({ message: 'Reseña no encontrada.' }, 404);
+        }
+        if (!existing.authorUserId || existing.authorUserId !== session.user.id) {
+          return json({ message: 'Solo puedes modificar tu propia reseña.' }, 403);
+        }
+        if (existing.rating > 4) {
+          return json(
+            {
+              message:
+                'Solo puedes modificar tu reseña si su calificación actual es de 4 estrellas o menos.',
+            },
+            403
+          );
+        }
+        const comment = String(body.comment ?? existing.comment).trim();
+        const expeditionName = String(body.expeditionName ?? existing.expeditionName).trim();
+        if (comment.length < 10) {
+          return json(
+            {
+              message: 'Revisa los campos de tu reseña.',
+              errors: { comment: 'Cuéntanos un poco más de tu experiencia (mín. 10 caracteres).' },
+            },
+            400
+          );
+        }
+        if (expeditionName.length < 2) {
+          return json(
+            {
+              message: 'Revisa los campos de tu reseña.',
+              errors: { expeditionName: 'Indica qué expedición realizaste.' },
+            },
+            400
+          );
+        }
+        existing.authorName = session.user.fullName || existing.authorName;
+        existing.originCity = String(
+          body.originCity ?? existing.originCity ?? session.user.city ?? 'Pasto, Nariño'
+        ).trim();
+        existing.expeditionName = expeditionName;
+        existing.rating = Math.min(5, Math.max(1, Math.round(Number(body.rating ?? existing.rating) || 5)));
+        existing.comment = comment;
+        existing.dateLabel = formatDateISOToSpanishLabel(new Date().toISOString().slice(0, 10));
+        existing.featured = false;
+        await saveState(env, db);
+        return json({ review: existing });
       }
 
       // Inquiries & support

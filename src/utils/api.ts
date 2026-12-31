@@ -564,6 +564,20 @@ export const tribuApi = {
       body: JSON.stringify(payload),
     }),
 
+  updateReview: (
+    id: string,
+    payload: {
+      originCity: string;
+      expeditionName: string;
+      rating: number;
+      comment: string;
+    }
+  ) =>
+    request<{ review: UserReview }>(`/api/reviews/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
   sendInquiry: (payload: {
     source: 'territorio' | 'soporte';
     name: string;
