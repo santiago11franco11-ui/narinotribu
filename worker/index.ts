@@ -1686,9 +1686,15 @@ export default {
               ? `${origin}${dbForHtml.siteConfig.logoUrl.trim()}`
               : `${origin}/og-logo.png`;
 
-          // Keep og:image and twitter:image pointing to absolute HTTPS URL for search & social crawlers
+          // Replace static fallback SEO tags so Worker injects single live canonical, og:url, og:image, and JSON-LD
           html = html
-            .replace(/content="\/og-logo\.png"/g, `content="${escapeHtmlAttr(absoluteLogoUrl)}"`);
+            .replace(/<link\s+rel="canonical"[^>]*>\s*/gi, '')
+            .replace(/<meta\s+property="og:url"[^>]*>\s*/gi, '')
+            .replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>\s*/gi, '')
+            .replace(
+              /content="(?:https?:\/\/[^"]+)?\/og-logo\.png"/g,
+              `content="${escapeHtmlAttr(absoluteLogoUrl)}"`
+            );
 
           // Collect critical media URLs to preload at byte 0 of HTML parsing
           const preloadUrls = new Set<string>();

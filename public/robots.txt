@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Allow: /favicon.ico
+Allow: /favicon.png
+Allow: /favicon-48x48.png
+Allow: /favicon-96x96.png
+Allow: /icon-192.png
+Allow: /icon-512.png
+Allow: /apple-touch-icon.png
+Allow: /og-logo.png
+Allow: /site.webmanifest
+Allow: /uploads/
+Disallow: /admin
+Disallow: /api/admin/
+Sitemap: https://narinotribu.com/sitemap.xml
