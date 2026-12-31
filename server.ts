@@ -1987,13 +1987,18 @@ async function startServer() {
         )
       : [];
 
+    const visibleBootstrapReviews =
+      user?.role === 'admin'
+        ? db.reviews
+        : db.reviews.filter((r) => r.featured || (user?.id && r.authorUserId === user.id));
+
     res.json({
       user: user ? toPublicUser(user, adminAccount) : null,
       expeditions: db.expeditions,
       products: db.products,
       guides: db.guides,
       posts: db.posts,
-      reviews: db.reviews,
+      reviews: visibleBootstrapReviews,
       siteConfig: db.siteConfig,
       userReservations,
       userOrders,
@@ -3269,15 +3274,18 @@ async function startServer() {
       dataBase64 = '',
       verifyMimeType = '',
       verifyDataBase64 = '',
+      selectedChannel = '',
       saveOnValid = true,
     } = req.body ?? {};
 
+    const normalizedChannel = normalizePaymentChannel(selectedChannel) || undefined;
     const aiMime = String(verifyMimeType || mimeType || '');
     const aiData = String(verifyDataBase64 || dataBase64 || '');
     const check = await inspectReceiptImageWithGemini({
       dataBase64: aiData,
       mimeType: aiMime,
       totalCOP: 0,
+      ...(normalizedChannel ? { selectedChannel: normalizedChannel } : {}),
     });
 
     if (!check.ok) {
@@ -5155,7 +5163,8 @@ async function startServer() {
         month: 'short',
         year: 'numeric',
       }).format(new Date()),
-      featured: true,
+      featured: false,
+      ...(sessionUser?.id ? { authorUserId: sessionUser.id } : {}),
     };
 
     db.reviews.unshift(review);

@@ -383,6 +383,7 @@ export const tribuApi = {
     dataBase64: string;
     verifyMimeType?: string;
     verifyDataBase64?: string;
+    selectedChannel?: PaymentChannel;
     saveOnValid?: boolean;
   }) =>
     request<{ ok: boolean; validation: ReceiptValidationSummary; asset?: MediaAsset }>(

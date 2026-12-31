@@ -31,6 +31,31 @@ interface AboutSectionProps {
   onReviewCreated: (review: UserReview) => void;
 }
 
+const MY_REVIEWS_STORAGE_KEY = 'narino_tribu_my_reviews_v1';
+
+function readMySavedReviews(): UserReview[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(MY_REVIEWS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as UserReview[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveMyReviewLocally(review: UserReview) {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = readMySavedReviews().filter((r) => r.id !== review.id);
+    const next = [review, ...existing].slice(0, 20);
+    localStorage.setItem(MY_REVIEWS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function AboutSection({
   about,
   reviews,
@@ -47,6 +72,7 @@ export function AboutSection({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submittedOk, setSubmittedOk] = useState(false);
+  const [myLocalReviews, setMyLocalReviews] = useState<UserReview[]>(() => readMySavedReviews());
   const [rntModalOpen, setRntModalOpen] = useState(false);
   const [rntZoomed, setRntZoomed] = useState(false);
 
@@ -68,10 +94,31 @@ export function AboutSection({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [rntModalOpen]);
 
-  const visibleReviews = reviews.filter((r) => r.featured);
+  const myLocalIds = new Set(myLocalReviews.map((r) => r.id));
+  const verifiedReviews = reviews.filter((r) => r.featured);
+  const mergedVisibleMap = new Map<string, UserReview>();
+  for (const r of reviews) {
+    const isMine =
+      (user?.id && r.authorUserId && r.authorUserId === user.id) || myLocalIds.has(r.id);
+    if (r.featured || isMine) {
+      mergedVisibleMap.set(r.id, r);
+    }
+  }
+  // Ensure author still sees their own newly posted pending review even after reloading as guest
+  for (const localRev of myLocalReviews) {
+    if (!mergedVisibleMap.has(localRev.id)) {
+      const serverMatch = reviews.find((r) => r.id === localRev.id);
+      if (serverMatch) {
+        mergedVisibleMap.set(serverMatch.id, serverMatch);
+      } else {
+        mergedVisibleMap.set(localRev.id, localRev);
+      }
+    }
+  }
+  const visibleReviews = Array.from(mergedVisibleMap.values());
   const avgRating =
-    visibleReviews.length > 0
-      ? (visibleReviews.reduce((sum, r) => sum + r.rating, 0) / visibleReviews.length).toFixed(1)
+    verifiedReviews.length > 0
+      ? (verifiedReviews.reduce((sum, r) => sum + r.rating, 0) / verifiedReviews.length).toFixed(1)
       : '5.0';
 
   const handleSubmitReview = async (e: React.FormEvent) => {
@@ -98,6 +145,8 @@ export function AboutSection({
         rating,
         comment,
       });
+      saveMyReviewLocally(review);
+      setMyLocalReviews((prev) => [review, ...prev.filter((r) => r.id !== review.id)].slice(0, 20));
       onReviewCreated(review);
       setComment('');
       setSubmittedOk(true);
@@ -404,7 +453,9 @@ export function AboutSection({
             className="rounded-xl border border-[#3E9E6E]/40 bg-[#181F1C] px-4 py-3 flex items-center gap-2.5 text-sm text-[#F3EFE6]"
           >
             <CheckCircle2 className="w-4 h-4 text-[#3E9E6E] shrink-0" aria-hidden="true" />
-            <span>¡Gracias por tu reseña! Ya aparece publicada en la sección de experiencias.</span>
+            <span>
+              ¡Gracias por tu reseña! Ya puedes verla aquí y aparecerá para toda la comunidad una vez el administrador la verifique.
+            </span>
           </div>
         )}
 
@@ -547,8 +598,15 @@ export function AboutSection({
                 <p className="text-sm text-[#F3EFE6]/90 leading-relaxed">“{rev.comment}”</p>
               </div>
 
-              <div className="pt-3 border-t border-[#F3EFE6]/10 space-y-0.5">
-                <p className="text-sm font-semibold text-[#F3EFE6]">{rev.authorName}</p>
+              <div className="pt-3 border-t border-[#F3EFE6]/10 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-[#F3EFE6] truncate">{rev.authorName}</p>
+                  {!rev.featured && (
+                    <span className="shrink-0 rounded border border-[#D99B26]/45 bg-[#D99B26]/12 px-1.5 py-0.5 text-[10px] font-mono text-[#EAB344]">
+                      Pendiente de verificación
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-[#9AA59F]">{rev.originCity}</p>
                 <p className="text-[11px] font-mono text-[#EAB344] truncate">{rev.expeditionName}</p>
               </div>

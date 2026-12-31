@@ -1380,24 +1380,56 @@ export function AdminBrandTab({
 
         {/* Reviews moderation */}
         <div className="pt-5 border-t border-[#F3EFE6]/10 space-y-3">
-          <h3 className="text-sm font-semibold text-[#F3EFE6]">
-            Reseñas de usuarios ({reviews.length})
-          </h3>
+          {(() => {
+            const pendingCount = reviews.filter((r) => !r.featured).length;
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#F3EFE6]">
+                  Reseñas de usuarios ({reviews.length})
+                </h3>
+                {pendingCount > 0 && (
+                  <span className="rounded border border-[#D99B26]/50 bg-[#D99B26]/15 px-2.5 py-1 text-[11px] font-mono text-[#EAB344]">
+                    {pendingCount}{' '}
+                    {pendingCount === 1
+                      ? 'pendiente de verificar'
+                      : 'pendientes de verificar'}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
+          <p className="text-xs text-[#9AA59F]">
+            Las reseñas nuevas siempre las ve quien las publica, pero solo se muestran en la página principal y cuentan para la valoración cuando las verificas aquí.
+          </p>
           <div className="space-y-2">
             {reviews.map((rev) => (
               <div
                 key={rev.id}
-                className="rounded-lg border border-[#F3EFE6]/10 bg-[#0B0E0D] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className={`rounded-lg border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  !rev.featured
+                    ? 'border-[#D99B26]/40 bg-[#181F1C]/80'
+                    : 'border-[#F3EFE6]/10 bg-[#0B0E0D]'
+                }`}
               >
-                <div className="min-w-0 space-y-0.5">
-                  <p className="text-xs font-semibold text-[#F3EFE6] flex items-center gap-2">
+                <div className="min-w-0 space-y-1">
+                  <div className="text-xs font-semibold text-[#F3EFE6] flex flex-wrap items-center gap-2">
                     <span>{rev.authorName}</span>
                     <span className="font-mono text-[#EAB344] inline-flex items-center gap-0.5">
                       <Star className="w-3 h-3 fill-[#D99B26] text-[#D99B26]" aria-hidden="true" />
                       {rev.rating}
                     </span>
                     <span className="text-[#9AA59F] font-normal">· {rev.expeditionName}</span>
-                  </p>
+                    {!rev.featured && (
+                      <span className="rounded border border-[#D99B26]/45 bg-[#D99B26]/15 px-1.5 py-0.5 text-[10px] font-mono text-[#EAB344]">
+                        Pendiente de verificación
+                      </span>
+                    )}
+                    {rev.rating <= 3 && (
+                      <span className="rounded border border-red-400/40 bg-red-500/15 px-1.5 py-0.5 text-[10px] font-mono text-red-300">
+                        Revisar atención (≤ 3★)
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-[#9AA59F] line-clamp-2">{rev.comment}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -1406,10 +1438,10 @@ export function AdminBrandTab({
                       className={`px-2.5 py-1.5 rounded text-xs font-semibold ${
                         rev.featured
                           ? 'bg-[#3E9E6E]/20 text-[#3E9E6E]'
-                          : 'border border-[#F3EFE6]/15 text-[#9AA59F]'
+                          : 'border border-[#D99B26]/40 text-[#EAB344]'
                       }`}
                     >
-                      {rev.featured ? 'Visible en inicio' : 'Oculta'}
+                      {rev.featured ? 'Verificada · Visible' : 'Pendiente'}
                     </span>
                   ) : (
                     <>
@@ -1419,13 +1451,13 @@ export function AdminBrandTab({
                           const res = await tribuApi.adminToggleReview(rev.id, !rev.featured);
                           onReviewsUpdated(res.reviews);
                         }}
-                        className={`px-2.5 py-1.5 rounded text-xs font-semibold ${
+                        className={`px-2.5 py-1.5 rounded text-xs font-semibold transition-colors ${
                           rev.featured
-                            ? 'bg-[#3E9E6E]/20 text-[#3E9E6E]'
-                            : 'border border-[#F3EFE6]/15 text-[#9AA59F]'
+                            ? 'bg-[#3E9E6E]/20 text-[#3E9E6E] hover:bg-[#3E9E6E]/30'
+                            : 'bg-[#D99B26] text-[#0B0E0D] hover:bg-[#EAB344]'
                         }`}
                       >
-                        {rev.featured ? 'Visible en inicio' : 'Oculta'}
+                        {rev.featured ? 'Verificada (ocultar)' : 'Verificar y publicar'}
                       </button>
                       <button
                         type="button"

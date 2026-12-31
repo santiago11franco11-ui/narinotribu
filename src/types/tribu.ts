@@ -775,6 +775,7 @@ export interface UserReview {
   comment: string;
   dateLabel: string;
   featured: boolean;
+  authorUserId?: string;
 }
 
 export interface TerritoryActionLine {

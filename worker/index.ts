@@ -1518,12 +1518,17 @@ export default {
       return serveUpload(filename, env, request);
     }
 
-    // Serve dynamic site favicon from uploaded brand logo (R2/D1)
+    // Serve dynamic site icons & search logo directly from uploaded brand logo (R2/D1)
     if (
-      (path === '/favicon.ico' || path === '/favicon.png' || path === '/api/favicon') &&
+      (path === '/favicon.ico' ||
+        path === '/favicon.png' ||
+        path === '/icon-192.png' ||
+        path === '/apple-touch-icon.png' ||
+        path === '/og-logo.png' ||
+        path === '/api/favicon') &&
       (method === 'GET' || method === 'HEAD')
     ) {
-      const DEFAULT_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#181F1C" stroke="#D99B26" stroke-opacity="0.6"/><path d="M6 22L14 10L19 18L22 14L26 22H6Z" fill="#D99B26"/><circle cx="22.5" cy="9.5" r="2.2" fill="#3E9E6E"/></svg>`;
+      const DEFAULT_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="40" fill="#181F1C" stroke="#D99B26" stroke-width="6" stroke-opacity="0.7"/><path d="M34 134L82 58L114 108L134 80L158 134H34Z" fill="#D99B26"/><circle cx="136" cy="54" r="14" fill="#3E9E6E"/></svg>`;
       try {
         const dbForFav = await loadState(env);
         const logoUrl = String(dbForFav.siteConfig?.logoUrl || '').trim();
@@ -1532,35 +1537,133 @@ export default {
           const logoRes = await serveUpload(filename, env);
           if (logoRes.ok) {
             const headers = new Headers(logoRes.headers);
-            headers.set('Cache-Control', 'public, max-age=300');
-            return new Response(logoRes.body, { status: 200, headers });
+            headers.set('Cache-Control', 'public, max-age=3600');
+            return new Response(method === 'HEAD' ? null : logoRes.body, {
+              status: 200,
+              headers,
+            });
           }
         } else if (logoUrl.startsWith('data:image/')) {
           const m = logoUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
           if (m) {
             const bytes = decodeBase64Data(m[2]);
             if (bytes) {
-              return new Response(bytes.slice().buffer as ArrayBuffer, {
+              return new Response(method === 'HEAD' ? null : (bytes.slice().buffer as ArrayBuffer), {
                 status: 200,
                 headers: {
                   'Content-Type': m[1],
-                  'Cache-Control': 'public, max-age=300',
+                  'Cache-Control': 'public, max-age=3600',
                   'X-Content-Type-Options': 'nosniff',
                 },
               });
             }
           }
         } else if (/^https?:\/\//i.test(logoUrl)) {
-          return Response.redirect(logoUrl, 302);
+          const extRes = await fetch(logoUrl).catch(() => null);
+          if (extRes && extRes.ok && extRes.body) {
+            return new Response(method === 'HEAD' ? null : extRes.body, {
+              status: 200,
+              headers: {
+                'Content-Type': extRes.headers.get('Content-Type') || 'image/png',
+                'Cache-Control': 'public, max-age=3600',
+                'X-Content-Type-Options': 'nosniff',
+              },
+            });
+          }
         }
       } catch {
         // Fall through to SVG fallback
       }
-      return new Response(DEFAULT_FAVICON_SVG, {
+      return new Response(method === 'HEAD' ? null : DEFAULT_FAVICON_SVG, {
         status: 200,
         headers: {
           'Content-Type': 'image/svg+xml; charset=utf-8',
-          'Cache-Control': 'public, max-age=300',
+          'Cache-Control': 'public, max-age=3600',
+        },
+      });
+    }
+
+    // Search engine crawling manifest: robots.txt
+    if (path === '/robots.txt' && (method === 'GET' || method === 'HEAD')) {
+      const origin = url.origin;
+      const bodyTxt = [
+        'User-agent: *',
+        'Allow: /',
+        'Allow: /favicon.ico',
+        'Allow: /favicon.png',
+        'Allow: /icon-192.png',
+        'Allow: /apple-touch-icon.png',
+        'Allow: /og-logo.png',
+        'Allow: /uploads/',
+        'Disallow: /admin',
+        'Disallow: /api/admin/',
+        `Sitemap: ${origin}/sitemap.xml`,
+        '',
+      ].join('\n');
+      return new Response(method === 'HEAD' ? null : bodyTxt, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+        },
+      });
+    }
+
+    // XML sitemap for search engines
+    if (path === '/sitemap.xml' && (method === 'GET' || method === 'HEAD')) {
+      const origin = url.origin;
+      const today = new Date().toISOString().slice(0, 10);
+      const routes = [
+        { loc: '/', priority: '1.0', changefreq: 'daily' },
+        { loc: '/expediciones', priority: '0.9', changefreq: 'daily' },
+        { loc: '/tienda', priority: '0.8', changefreq: 'weekly' },
+        { loc: '/guias', priority: '0.8', changefreq: 'weekly' },
+        { loc: '/comunidad', priority: '0.7', changefreq: 'daily' },
+        { loc: '/territorio', priority: '0.7', changefreq: 'monthly' },
+      ];
+      const xml =
+        `<?xml version="1.0" encoding="UTF-8"?>\n` +
+        `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+        routes
+          .map(
+            (r) =>
+              `  <url><loc>${escapeHtmlAttr(origin + r.loc)}</loc><lastmod>${today}</lastmod><changefreq>${r.changefreq}</changefreq><priority>${r.priority}</priority></url>`
+          )
+          .join('\n') +
+        `\n</urlset>\n`;
+      return new Response(method === 'HEAD' ? null : xml, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+        },
+      });
+    }
+
+    // Web App Manifest so mobile browsers & Google Search reliably discover the brand icon
+    if (path === '/site.webmanifest' && (method === 'GET' || method === 'HEAD')) {
+      const manifest = JSON.stringify(
+        {
+          name: 'Nariño Tribu',
+          short_name: 'Nariño Tribu',
+          description: 'Ecoturismo comunitario, rutas ancestrales y cultura viva en Nariño, Colombia.',
+          start_url: '/',
+          display: 'standalone',
+          background_color: '#0B0E0D',
+          theme_color: '#0B0E0D',
+          icons: [
+            { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+            { src: '/favicon.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          ],
+        },
+        null,
+        2
+      );
+      return new Response(method === 'HEAD' ? null : manifest, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/manifest+json; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
         },
       });
     }
@@ -1573,15 +1676,19 @@ export default {
         try {
           const dbForHtml = await loadState(env);
           let html = await assetRes.text();
-          const logoVersion = encodeURIComponent(
-            String(dbForHtml.contentUpdatedAt || dbForHtml.siteConfig?.logoUrl || '1').slice(-18)
-          );
-          if (dbForHtml.siteConfig?.logoUrl) {
-            html = html.replace(
-              /href="\/favicon\.png"/g,
-              `href="/favicon.png?v=${logoVersion}"`
-            );
-          }
+          const origin = url.origin;
+          const brandName = String(dbForHtml.siteConfig?.brandName || 'Nariño Tribu').trim();
+          const canonicalUrl = `${origin}${path === '/' ? '/' : path}`;
+          const absoluteLogoUrl =
+            dbForHtml.siteConfig?.logoUrl && /^https?:\/\//i.test(dbForHtml.siteConfig.logoUrl)
+              ? dbForHtml.siteConfig.logoUrl.trim()
+              : dbForHtml.siteConfig?.logoUrl?.startsWith('/uploads/')
+              ? `${origin}${dbForHtml.siteConfig.logoUrl.trim()}`
+              : `${origin}/og-logo.png`;
+
+          // Keep og:image and twitter:image pointing to absolute HTTPS URL for search & social crawlers
+          html = html
+            .replace(/content="\/og-logo\.png"/g, `content="${escapeHtmlAttr(absoluteLogoUrl)}"`);
 
           // Collect critical media URLs to preload at byte 0 of HTML parsing
           const preloadUrls = new Set<string>();
@@ -1601,20 +1708,78 @@ export default {
             }
           }
 
-          const headTags: string[] = [];
+          const headTags: string[] = [
+            `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`,
+            `<meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />`,
+          ];
           for (const href of preloadUrls) {
             headTags.push(
               `<link rel="preload" as="image" href="${escapeHtmlAttr(href)}" fetchpriority="high" />`
             );
           }
 
-          // Inject live public catalog state directly into HTML to eliminate flash of old seed images
+          // Honest structured data (JSON-LD) for Google Search logo, rich brand card, and high-trust visibility.
+          // Only verified (featured) reviews count, and aggregateRating is emitted only when >= 4.0.
+          const verifiedReviews = dbForHtml.reviews.filter((r) => r.featured);
+          const avgVerified =
+            verifiedReviews.length > 0
+              ? verifiedReviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) /
+                verifiedReviews.length
+              : 0;
+          const organizationNode: Record<string, unknown> = {
+            '@type': 'TravelAgency',
+            '@id': `${origin}/#organization`,
+            name: brandName,
+            url: origin,
+            logo: {
+              '@type': 'ImageObject',
+              url: absoluteLogoUrl,
+            },
+            image: absoluteLogoUrl,
+            description:
+              'Plataforma de ecoturismo comunitario, rutas ancestrales, cultura viva y conservación territorial en Nariño, Colombia.',
+            telephone: dbForHtml.siteConfig?.adminWhatsapp || '+573162270717',
+            address: {
+              '@type': 'PostalAddress',
+              addressLocality: 'Pasto',
+              addressRegion: 'Nariño',
+              addressCountry: 'CO',
+            },
+          };
+          if (verifiedReviews.length > 0 && avgVerified >= 4.0) {
+            organizationNode.aggregateRating = {
+              '@type': 'AggregateRating',
+              ratingValue: avgVerified.toFixed(1),
+              reviewCount: verifiedReviews.length,
+              bestRating: 5,
+              worstRating: 1,
+            };
+          }
+          const jsonLd = {
+            '@context': 'https://schema.org',
+            '@graph': [
+              organizationNode,
+              {
+                '@type': 'WebSite',
+                '@id': `${origin}/#website`,
+                url: origin,
+                name: brandName,
+                inLanguage: 'es-CO',
+                publisher: { '@id': `${origin}/#organization` },
+              },
+            ],
+          };
+          headTags.push(
+            `<script type="application/ld+json">${serializeJsonForHtmlScript(jsonLd)}</script>`
+          );
+
+          // Inject live public catalog state directly into HTML (strictly verified reviews only!)
           const publicSnapshot = {
             expeditions: dbForHtml.expeditions,
             products: dbForHtml.products,
             guides: dbForHtml.guides,
             posts: dbForHtml.posts,
-            reviews: dbForHtml.reviews,
+            reviews: verifiedReviews,
             siteConfig: dbForHtml.siteConfig,
             contentUpdatedAt: dbForHtml.contentUpdatedAt || {},
           };
@@ -1726,13 +1891,19 @@ export default {
                 o.email.toLowerCase() === session.user!.email.toLowerCase()
             )
           : [];
+        const visibleBootstrapReviews =
+          session.user?.role === 'admin'
+            ? db.reviews
+            : db.reviews.filter(
+                (r) => r.featured || (session.user?.id && r.authorUserId === session.user.id)
+              );
         return json({
           user: session.user ? toPublicUser(session.user, session.adminAccount) : null,
           expeditions: db.expeditions,
           products: db.products,
           guides: db.guides,
           posts: db.posts,
-          reviews: db.reviews,
+          reviews: visibleBootstrapReviews,
           siteConfig: db.siteConfig,
           userReservations,
           userOrders,
@@ -2922,7 +3093,8 @@ export default {
           rating: Math.min(5, Math.max(1, Number(body.rating) || 5)),
           comment: String(body.comment || '').trim(),
           dateLabel: formatDateISOToSpanishLabel(new Date().toISOString().slice(0, 10)),
-          featured: true,
+          featured: false,
+          ...(session.user?.id ? { authorUserId: session.user.id } : {}),
         };
         db.reviews.unshift(review);
         await saveState(env, db);

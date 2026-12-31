@@ -16,7 +16,9 @@ import { prepareReceiptForFastVerification } from '../utils/receiptImageOptimize
 import {
   formatCOPSimple,
   formatDonationReceiptMessage,
+  formatPaymentChannelLabel,
   normalizeReceiptReference,
+  PAYMENT_CHANNEL_OPTIONS,
 } from '../utils/receiptValidation';
 import {
   formatDonationAmount,
@@ -31,6 +33,7 @@ import type {
   DonationCurrency,
   InquiryAttachment,
   MemberUser,
+  PaymentChannel,
   ReceiptValidationSummary,
   TerritoryContent,
 } from '../types/tribu';
@@ -59,6 +62,7 @@ export function TerritorioPage({ user, territory }: TerritorioPageProps) {
   const [topic, setTopic] = useState(() => donationTypes[0] || 'Donación económica para conservación');
   const [donationAmountInput, setDonationAmountInput] = useState('');
   const [donationCurrency, setDonationCurrency] = useState<DonationCurrency>('COP');
+  const [paymentChannel, setPaymentChannel] = useState<PaymentChannel | ''>('');
   const [copiedPaymentNumber, setCopiedPaymentNumber] = useState(false);
   const [message, setMessage] = useState('');
   const [receiptPhotos, setReceiptPhotos] = useState<InquiryAttachment[]>([]);
@@ -127,6 +131,10 @@ export function TerritorioPage({ user, territory }: TerritorioPageProps) {
     if (files.length === 0) return;
 
     setPhotoError('');
+    if (!paymentChannel) {
+      setPhotoError('Selecciona primero si realizaste el pago por Nequi, Llave o Daviplata.');
+      return;
+    }
     const remainingSlots = MAX_DONATION_ATTACHMENTS - receiptPhotos.length;
     if (remainingSlots <= 0) {
       setPhotoError(`Puedes adjuntar máximo ${MAX_DONATION_ATTACHMENTS} fotos de comprobantes.`);
@@ -174,6 +182,7 @@ export function TerritorioPage({ user, territory }: TerritorioPageProps) {
             dataBase64: prepared.dataBase64,
             verifyMimeType: prepared.verifyMimeType,
             verifyDataBase64: prepared.verifyDataBase64,
+            selectedChannel: paymentChannel,
             saveOnValid: true,
           });
 
@@ -700,35 +709,79 @@ export function TerritorioPage({ user, territory }: TerritorioPageProps) {
               {/* Medios de pago para donaciones */}
               <div
                 data-testid="donation-payment-info"
-                className="rounded-xl border border-[#F3EFE6]/15 bg-[#0B0E0D] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                className="rounded-xl border border-[#F3EFE6]/15 bg-[#0B0E0D] px-4 py-3.5 space-y-3"
               >
-                <div className="space-y-0.5">
-                  <p className="text-[11px] font-mono uppercase tracking-wide text-[#EAB344]">
-                    {content.donationPaymentLabel}
-                  </p>
-                  <p className="text-sm sm:text-base font-semibold text-white">
-                    {content.donationPaymentText}
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="text-[11px] font-mono uppercase tracking-wide text-[#EAB344]">
+                      {content.donationPaymentLabel}
+                    </p>
+                    <p className="text-sm sm:text-base font-semibold text-white">
+                      {content.donationPaymentText}
+                    </p>
+                  </div>
+                  {content.donationPaymentCopyValue && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyDonationNumber()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D99B26]/45 bg-[#121715] text-xs font-mono font-semibold text-[#EAB344] hover:border-[#EAB344] hover:bg-[#D99B26]/10 transition-colors"
+                    >
+                      {copiedPaymentNumber ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[#3E9E6E]" aria-hidden="true" />
+                          <span className="text-[#3E9E6E]">Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Copiar {content.donationPaymentCopyValue}</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
-                {content.donationPaymentCopyValue && (
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyDonationNumber()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D99B26]/45 bg-[#121715] text-xs font-mono font-semibold text-[#EAB344] hover:border-[#EAB344] hover:bg-[#D99B26]/10 transition-colors"
+
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-medium text-[#F3EFE6]">
+                    Selecciona el medio por el que realizaste la transferencia:
+                  </span>
+                  <div
+                    className="grid grid-cols-3 gap-2"
+                    role="radiogroup"
+                    aria-label="Medio de pago de la donación"
                   >
-                    {copiedPaymentNumber ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[#3E9E6E]" aria-hidden="true" />
-                        <span className="text-[#3E9E6E]">Copiado</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Copiar {content.donationPaymentCopyValue}</span>
-                      </>
-                    )}
-                  </button>
-                )}
+                    {PAYMENT_CHANNEL_OPTIONS.map((opt) => {
+                      const active = paymentChannel === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          data-testid={`donation-payment-channel-${opt.id}`}
+                          onClick={() => {
+                            setPaymentChannel(opt.id);
+                            if (photoError.toLowerCase().includes('nequi')) {
+                              setPhotoError('');
+                            }
+                          }}
+                          className={`py-2 px-2.5 rounded-lg border text-xs font-semibold transition-colors ${
+                            active
+                              ? 'border-[#D99B26] bg-[#D99B26]/15 text-[#EAB344]'
+                              : 'border-[#F3EFE6]/12 bg-[#121715] text-[#9AA59F] hover:text-[#F3EFE6] hover:border-[#F3EFE6]/25'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {paymentChannel && (
+                    <p className="text-[11px] text-[#3E9E6E]">
+                      Medio seleccionado: {formatPaymentChannelLabel(paymentChannel)}. Ya puedes subir la captura del comprobante.
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Comprobantes de donación (fotos) + Cantidad a donar (COP / USD) lado a lado */}

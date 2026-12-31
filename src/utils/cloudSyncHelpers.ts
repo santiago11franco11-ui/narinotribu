@@ -392,7 +392,7 @@ export function buildReviewPayload(
   const safeComment = rawComment.length >= 4 ? rawComment : 'Excelente experiencia.';
   const payload = stripUndefinedDeep({
     id: docId,
-    published: true,
+    published: Boolean(review.featured),
     orderIndex: finiteNumber(orderIndex, 0),
     authorName: clampString(review.authorName, 120, 'Viajero') || 'Viajero',
     originCity: clampString(review.originCity, 100, 'Pasto'),
