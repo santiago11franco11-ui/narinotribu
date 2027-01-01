@@ -5,7 +5,7 @@ import { TiltFlyer } from '../components/TiltFlyer';
 import { ExpeditionPosterCard } from '../components/ExpeditionPosterCard';
 import { SafeImage } from '../components/SafeImage';
 import { useMobileCardMotion } from '../hooks/useMobileCardMotion';
-import { getPublicSalesExpeditions } from '../utils/tribuLogic';
+import { getPublicSalesExpeditions, hasAssignedStaffRole } from '../utils/tribuLogic';
 import type {
   CommunityPost,
   Expedition,
@@ -53,7 +53,10 @@ export function HomePage({
   onNavigate,
 }: HomePageProps) {
   const safeExpeditions = Array.isArray(expeditions) ? expeditions : [];
-  const publicExpeditions = getPublicSalesExpeditions(safeExpeditions);
+  const isStaff = hasAssignedStaffRole(user);
+  const publicExpeditions = getPublicSalesExpeditions(safeExpeditions, undefined, {
+    includeClosedForStaff: isStaff,
+  });
   const safePosts = Array.isArray(posts) ? posts : [];
   const audioTracks = Array.isArray(siteConfig?.audioTracks) ? siteConfig.audioTracks : [];
   const activeTrack =
@@ -224,6 +227,7 @@ export function HomePage({
               expedition={exp}
               applyPreFirstTripMarkup={applyPreFirstTripMarkup}
               showPrices={Boolean(user)}
+              isStaff={isStaff}
               onSelect={onSelectExpedition}
               testId="home-expedition-card"
               priceTestId={`home-exp-price-${exp.id}`}

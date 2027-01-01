@@ -1,12 +1,14 @@
-import { ArrowUpRight, Lock } from 'lucide-react';
+import { ArrowUpRight, EyeOff, Lock } from 'lucide-react';
 import { SafeImage } from './SafeImage';
 import {
   formatCOP,
   formatDepartureDisplayDate,
+  formatDepartureRegistrationCutoff,
   formatGroupDiscountSummary,
   getBookableDepartures,
   getEffectiveExpeditionPriceCOP,
   getExpeditionDiscountTiers,
+  isDepartureRegistrationClosed,
 } from '../utils/tribuLogic';
 import type { Expedition } from '../types/tribu';
 
@@ -14,6 +16,7 @@ interface ExpeditionPosterFaceProps {
   expedition: Expedition;
   applyPreFirstTripMarkup?: boolean;
   showPrices?: boolean;
+  isStaff?: boolean;
   onSelect: (expedition: Expedition) => void;
   priceTestId?: string;
   promoTestId?: string;
@@ -29,6 +32,7 @@ export function ExpeditionPosterFace({
   expedition: exp,
   applyPreFirstTripMarkup = false,
   showPrices = false,
+  isStaff = false,
   onSelect,
   priceTestId,
   promoTestId,
@@ -41,21 +45,25 @@ export function ExpeditionPosterFace({
 }: ExpeditionPosterFaceProps) {
   const displayDate = formatDepartureDisplayDate(exp.dateISO, exp.dateLabel);
   const openUpcoming = showExtraMeta
-    ? getBookableDepartures(exp).filter((d) => d.availableSpots > 0)
+    ? getBookableDepartures(exp).filter(
+        (d) => d.availableSpots > 0 && (isStaff || !isDepartureRegistrationClosed(d.dateISO))
+      )
     : [];
   const extraDatesCount = openUpcoming.length > 1 ? openUpcoming.length - 1 : 0;
+  const isSoldOut = exp.availableSpots <= 0;
+  const isClosedForPublic = isDepartureRegistrationClosed(exp.dateISO);
+  const cutoffLabel = isClosedForPublic ? formatDepartureRegistrationCutoff(exp.dateISO) : '';
   const groupDiscountSummary =
-    showPrices && showExtraMeta
+    !isSoldOut && showPrices && showExtraMeta
       ? formatGroupDiscountSummary(getExpeditionDiscountTiers(exp), 'compact')
       : '';
   const hasMinorDiscount = Boolean(
-    showPrices && showExtraMeta && exp.minorDiscountPercent && exp.minorDiscountPercent > 0
+    !isSoldOut && showPrices && showExtraMeta && exp.minorDiscountPercent && exp.minorDiscountPercent > 0
   );
-  const spotsLabel =
-    exp.availableSpots > 0
-      ? `${exp.availableSpots} de ${exp.totalSpots} cupos`
-      : 'Agotado';
-  const effectiveCtaLabel = showPrices ? ctaLabel : 'Ver detalles';
+  const spotsLabel = isSoldOut
+    ? `0 de ${exp.totalSpots} cupos`
+    : `${exp.availableSpots} de ${exp.totalSpots} cupos`;
+  const effectiveCtaLabel = isSoldOut ? 'Ver detalles' : showPrices ? ctaLabel : 'Ver detalles';
 
   return (
     <>
@@ -83,21 +91,38 @@ export function ExpeditionPosterFace({
           compact ? 'p-4' : 'p-4 sm:p-6'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono text-[#F3EFE6]/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
-          <span className="truncate">
-            {showNextDepartureLabel && (
-              <span className="hidden sm:inline">Próxima salida · </span>
-            )}
-            {displayDate.dateText}
-            {extraDatesCount > 0 && (
-              <span className="text-[#EAB344] ml-1.5">
-                (+{extraDatesCount} {extraDatesCount === 1 ? 'fecha' : 'fechas'})
-              </span>
-            )}
-          </span>
-          <span className="tabular-nums shrink-0">
-            {exp.altitudeMeters.toLocaleString('es-CO')} m
-          </span>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono text-[#F3EFE6]/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
+            <span className="truncate">
+              {showNextDepartureLabel && (
+                <span className="hidden sm:inline">Próxima salida · </span>
+              )}
+              {displayDate.dateText}
+              {extraDatesCount > 0 && (
+                <span className="text-[#EAB344] ml-1.5">
+                  (+{extraDatesCount} {extraDatesCount === 1 ? 'fecha' : 'fechas'})
+                </span>
+              )}
+            </span>
+            <span className="tabular-nums shrink-0">
+              {exp.altitudeMeters.toLocaleString('es-CO')} m
+            </span>
+          </div>
+
+          {isClosedForPublic && isStaff && (
+            <div
+              data-testid={`staff-hidden-badge-${exp.id}`}
+              title={
+                cutoffLabel
+                  ? `Inscripciones públicas cerradas desde ${cutoffLabel}`
+                  : 'Inscripciones públicas cerradas'
+              }
+              className="inline-flex items-center gap-1 rounded border border-[#D99B26]/65 bg-[#0B0E0D]/85 px-2 py-0.5 text-[10px] font-mono text-[#EAB344] backdrop-blur-sm"
+            >
+              <EyeOff className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span>Oculto al público · {exp.availableSpots} cupos sobran</span>
+            </div>
+          )}
         </div>
 
         <div className={compact ? 'space-y-2' : 'space-y-2.5 sm:space-y-3'}>
@@ -135,7 +160,16 @@ export function ExpeditionPosterFace({
               <p className="text-[11px] sm:text-xs text-[#CBD5D0] font-mono tabular-nums truncate">
                 {spotsLabel}
               </p>
-              {showPrices ? (
+              {isSoldOut ? (
+                <p
+                  data-testid={priceTestId}
+                  className={`font-mono font-bold uppercase tracking-wide text-red-500 whitespace-nowrap drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)] ${
+                    compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'
+                  }`}
+                >
+                  CUPOS COMPLETOS
+                </p>
+              ) : showPrices ? (
                 <>
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <p
@@ -205,6 +239,7 @@ interface ExpeditionPosterCardProps {
   expedition: Expedition;
   applyPreFirstTripMarkup?: boolean;
   showPrices?: boolean;
+  isStaff?: boolean;
   onSelect: (expedition: Expedition) => void;
   testId: string;
   priceTestId: string;
@@ -218,6 +253,7 @@ export function ExpeditionPosterCard({
   expedition: exp,
   applyPreFirstTripMarkup = false,
   showPrices = false,
+  isStaff = false,
   onSelect,
   testId,
   priceTestId,
@@ -248,6 +284,7 @@ export function ExpeditionPosterCard({
         expedition={exp}
         applyPreFirstTripMarkup={applyPreFirstTripMarkup}
         showPrices={showPrices}
+        isStaff={isStaff}
         onSelect={onSelect}
         priceTestId={priceTestId}
         promoTestId={promoTestId}

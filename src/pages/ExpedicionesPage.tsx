@@ -5,6 +5,7 @@ import { useMobileCardMotion } from '../hooks/useMobileCardMotion';
 import {
   filterExpeditions,
   getPublicSalesExpeditions,
+  hasAssignedStaffRole,
 } from '../utils/tribuLogic';
 import type { DifficultyLevel, EcosystemType, Expedition, MemberUser } from '../types/tribu';
 
@@ -28,7 +29,10 @@ export function ExpedicionesPage({
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('Todas');
   const [query, setQuery] = useState('');
 
-  const publicExpeditions = getPublicSalesExpeditions(expeditions);
+  const isStaff = hasAssignedStaffRole(user);
+  const publicExpeditions = getPublicSalesExpeditions(expeditions, undefined, {
+    includeClosedForStaff: isStaff,
+  });
   const filtered = filterExpeditions(publicExpeditions, { ecosystem, difficulty, query });
   const motionKey = `${filtered.map((e) => `${e.id}:${e.dateISO}`).join('|')}-${ecosystem}-${difficulty}-${query}`;
   useMobileCardMotion(motionKey);
@@ -133,6 +137,7 @@ export function ExpedicionesPage({
               expedition={exp}
               applyPreFirstTripMarkup={applyPreFirstTripMarkup}
               showPrices={Boolean(user)}
+              isStaff={isStaff}
               onSelect={onSelectExpedition}
               testId="expedition-card"
               priceTestId={`exp-card-price-${exp.id}`}

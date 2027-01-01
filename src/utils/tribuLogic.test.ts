@@ -12,6 +12,7 @@ import {
   filterPosts,
   filterProducts,
   formatDateISOToSpanishLabel,
+  formatDepartureRegistrationCutoff,
   formatDonationAmount,
   formatGroupDiscountSummary,
   formatRntDisplayNumber,
@@ -20,8 +21,11 @@ import {
   generateQrMatrix,
   getBookableDepartures,
   getCompanionCandidates,
+  getDepartureRegistrationCutoffMs,
   getGuidePrivateRates,
   getPrimaryDeparture,
+  hasAssignedStaffRole,
+  isDepartureRegistrationClosed,
   isUserEligibleForFirstTripDiscount,
   matchesFuzzyQuery,
   normalizeDonationCurrency,
@@ -3737,5 +3741,84 @@ test('removable fixed private guide routes filter enabled routes and adjust mini
   assert.equal(pricingAllRemoved.dailyRateCOP, 0);
   assert.equal(pricingAllRemoved.totalCOP, 40000);
 });
+
+test('3-day-before noon cutoff hides closed events from regular users while keeping them visible to assigned staff roles', () => {
+  const base = SEED_EXPEDITIONS[0];
+  // Sunday 2027-01-17 -> closes Wednesday 2027-01-13 at 12:00:00 COT (17:00:00 UTC)
+  const expectedCutoffMs = Date.UTC(2027, 0, 13, 17, 0, 0, 0);
+  assert.equal(getDepartureRegistrationCutoffMs('2027-01-17'), expectedCutoffMs);
+  assert.match(formatDepartureRegistrationCutoff('2027-01-17'), /12:00 m\./);
+
+  const oneSecondBefore = expectedCutoffMs - 1000;
+  const exactCutoff = expectedCutoffMs;
+  const thursdayMorning = Date.UTC(2027, 0, 14, 15, 0, 0, 0);
+
+  assert.equal(isDepartureRegistrationClosed('2027-01-17', oneSecondBefore, '2027-01-13'), false);
+  assert.equal(isDepartureRegistrationClosed('2027-01-17', exactCutoff, '2027-01-13'), true);
+  assert.equal(isDepartureRegistrationClosed('2027-01-17', thursdayMorning, '2027-01-14'), true);
+
+  const sundayExp = {
+    ...base,
+    id: 'exp-sunday-only',
+    title: 'Volcán Galeras',
+    dateISO: '2027-01-17',
+    dateLabel: '17 Ene 2027',
+    totalSpots: 20,
+    availableSpots: 7,
+    departures: [
+      { id: 'd-sun', dateISO: '2027-01-17', dateLabel: '17 Ene 2027', totalSpots: 20, availableSpots: 7 },
+    ],
+  };
+
+  const multiExp = {
+    ...base,
+    id: 'exp-multi',
+    title: 'Laguna Verde',
+    dateISO: '2027-01-17',
+    dateLabel: '17 Ene 2027',
+    totalSpots: 15,
+    availableSpots: 4,
+    departures: [
+      { id: 'd-sun-1', dateISO: '2027-01-17', dateLabel: '17 Ene 2027', totalSpots: 15, availableSpots: 4 },
+      { id: 'd-sun-2', dateISO: '2027-01-31', dateLabel: '31 Ene 2027', totalSpots: 15, availableSpots: 15 },
+    ],
+  };
+
+  // Before Wednesday noon: regular users see both events on Jan 17
+  const publicBefore = getPublicSalesExpeditions([sundayExp, multiExp], '2027-01-13', {
+    nowMs: oneSecondBefore,
+  });
+  assert.deepEqual(
+    publicBefore.map((e) => `${e.id}:${e.dateISO}`),
+    ['exp-multi:2027-01-17', 'exp-sunday-only:2027-01-17']
+  );
+
+  // At Wednesday noon: sunday-only is hidden; multi shifts automatically to Jan 31
+  const publicAfter = getPublicSalesExpeditions([sundayExp, multiExp], '2027-01-13', {
+    nowMs: exactCutoff,
+  });
+  assert.deepEqual(
+    publicAfter.map((e) => `${e.id}:${e.dateISO}:${e.availableSpots}`),
+    ['exp-multi:2027-01-31:15']
+  );
+
+  // Staff with any assigned role STILL see closed events with remaining spots
+  const staffAfter = getPublicSalesExpeditions([sundayExp, multiExp], '2027-01-13', {
+    nowMs: exactCutoff,
+    includeClosedForStaff: true,
+  });
+  assert.deepEqual(
+    staffAfter.map((e) => `${e.id}:${e.dateISO}:${e.availableSpots}`),
+    ['exp-multi:2027-01-17:4', 'exp-sunday-only:2027-01-17:7']
+  );
+
+  assert.equal(hasAssignedStaffRole(null), false);
+  assert.equal(hasAssignedStaffRole({ role: 'member' }), false);
+  assert.equal(hasAssignedStaffRole({ role: 'admin', adminRole: 'principal' }), true);
+  assert.equal(hasAssignedStaffRole({ role: 'admin', adminRole: 'sub_principal' }), true);
+  assert.equal(hasAssignedStaffRole({ role: 'admin', adminRole: 'guia' }), true);
+  assert.equal(hasAssignedStaffRole({ role: 'member', adminRole: 'editor' }), true);
+});
+
 
 

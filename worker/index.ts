@@ -66,7 +66,10 @@ import {
   findExistingSelfReservationInDeparture,
   findForbiddenBrandPhraseInPayload,
   formatDateISOToSpanishLabel,
+  formatDepartureRegistrationCutoff,
   getExpeditionDepartures,
+  hasAssignedStaffRole,
+  isDepartureRegistrationClosed,
   isSameExpeditionDeparture,
   isSafeMediaUrl,
   isValidPrivateGuideRouteType,
@@ -2362,6 +2365,19 @@ export default {
         const departures = getExpeditionDepartures(exp);
         const dep =
           departures.find((d) => d.id === String(body.departureId || '')) || departures[0];
+        if (
+          dep &&
+          isDepartureRegistrationClosed(dep.dateISO) &&
+          !hasAssignedStaffRole(session.user)
+        ) {
+          const cutoffText = formatDepartureRegistrationCutoff(dep.dateISO);
+          return fail(
+            cutoffText
+              ? `Las inscripciones para esta salida cerraron el ${cutoffText} (3 días antes del evento por organización logística).`
+              : 'Las inscripciones para esta salida ya cerraron (3 días antes del evento por organización logística).',
+            400
+          );
+        }
         const travelers = Array.isArray(body.travelers)
           ? (body.travelers as NonNullable<Reservation['travelers']>)
           : [];

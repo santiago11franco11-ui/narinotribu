@@ -80,6 +80,7 @@ import {
   findExistingSelfReservationInDeparture,
   formatCOP,
   formatDepartureDisplayDate,
+  formatDepartureRegistrationCutoff,
   getBookableDepartures,
   getCompanionDocGateState,
   getEffectiveExpeditionPriceCOP,
@@ -87,7 +88,9 @@ import {
   getExpeditionMealConfig,
   getPrimaryDeparture,
   getUserPurchaseConsentStatus,
+  hasAssignedStaffRole,
   isDeparturePast,
+  isDepartureRegistrationClosed,
   isMemberProfileLockedForDirectBooking,
   isSafeMediaUrl,
   isUserEligibleForFirstTripDiscount,
@@ -296,8 +299,13 @@ export function ExpeditionModal({
   const [authBusy, setAuthBusy] = useState(false);
   const [authErrors, setAuthErrors] = useState<Record<string, string>>({});
 
+  const isStaff = hasAssignedStaffRole(user);
   const allDepartures = expedition ? getExpeditionDepartures(expedition) : [];
-  const bookableDepartures = expedition ? getBookableDepartures(expedition) : [];
+  const bookableDepartures = expedition
+    ? getBookableDepartures(expedition).filter(
+        (d) => isStaff || !isDepartureRegistrationClosed(d.dateISO)
+      )
+    : [];
   const selectedDeparture =
     bookableDepartures.find((d) => d.id === selectedDepartureId) ||
     bookableDepartures.find((d) => d.availableSpots > 0) ||
@@ -595,7 +603,10 @@ export function ExpeditionModal({
   const purchaseConsentStatus = getUserPurchaseConsentStatus(user);
 
   const noUpcomingDates = bookableDepartures.length === 0;
-  const soldOut = !selectedDeparture || activeAvailableSpots <= 0;
+  const soldOut = !noUpcomingDates && (!selectedDeparture || activeAvailableSpots <= 0);
+  const selectedDepartureClosedForPublic = Boolean(
+    selectedDeparture && isDepartureRegistrationClosed(selectedDeparture.dateISO)
+  );
   const configuredFirstTripPercent = normalizeFirstTripDiscountPercent(firstTripDiscountPercent);
   const applyPreFirstTripMarkup = shouldApplyPreFirstTripBonusMarkup(
     user,
@@ -1818,7 +1829,14 @@ export function ExpeditionModal({
                           ? 'Aporte por caminante · Valor real'
                           : 'Aporte por caminante'}
                       </p>
-                      {user ? (
+                      {soldOut ? (
+                        <p
+                          data-testid="modal-exp-price"
+                          className="font-mono text-2xl font-bold uppercase tracking-wide text-red-500"
+                        >
+                          CUPOS COMPLETOS
+                        </p>
+                      ) : user ? (
                         <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                           <p
                             data-testid="modal-exp-price"
@@ -1883,77 +1901,101 @@ export function ExpeditionModal({
                         aria-label="Fechas disponibles para esta expedición"
                         className="grid grid-cols-1 sm:grid-cols-2 gap-2"
                       >
-                        {allDepartures.map((dep) => {
-                          const isDepPast = isDeparturePast(dep.dateISO);
-                          const isSelected = !isDepPast && selectedDeparture?.id === dep.id;
-                          const isDepSoldOut = !isDepPast && dep.availableSpots <= 0;
-                          const formattedDate = formatDepartureDisplayDate(dep.dateISO, dep.dateLabel);
-                          return (
-                            <button
-                              key={dep.id}
-                              type="button"
-                              disabled={isDepPast}
-                              data-testid={`departure-option-${dep.dateISO}`}
-                              aria-pressed={isSelected}
-                              onClick={() => {
-                                if (isDepPast) return;
-                                setSelectedDepartureId(dep.id);
-                                setErrors({});
-                              }}
-                              className={`text-left rounded-lg border px-3 py-2 transition-colors ${
-                                isDepPast
-                                  ? 'border-[#F3EFE6]/10 bg-[#121715]/60 text-[#9AA59F]/70 opacity-65 cursor-not-allowed'
-                                  : isSelected
-                                  ? 'border-[#D99B26] bg-[#D99B26]/15 text-[#F3EFE6]'
-                                  : 'border-[#F3EFE6]/15 bg-[#121715] text-[#9AA59F] hover:border-[#F3EFE6]/35 hover:text-[#F3EFE6]'
-                              }`}
-                            >
-                              <span className="block font-mono text-xs font-semibold text-[#F3EFE6]">
-                                {formattedDate.dateText}
-                              </span>
-                              {formattedDate.subtitle && (
-                                <span className="block text-[11px] text-[#9AA59F] truncate mt-0.5">
-                                  {formattedDate.subtitle}
-                                </span>
-                              )}
-                              <span
-                                className={`block font-mono text-[11px] mt-0.5 tabular-nums ${
+                        {allDepartures
+                          .filter(
+                            (dep) =>
+                              isStaff ||
+                              isDeparturePast(dep.dateISO) ||
+                              !isDepartureRegistrationClosed(dep.dateISO)
+                          )
+                          .map((dep) => {
+                            const isDepPast = isDeparturePast(dep.dateISO);
+                            const isDepClosed = !isDepPast && isDepartureRegistrationClosed(dep.dateISO);
+                            const isSelected = !isDepPast && selectedDeparture?.id === dep.id;
+                            const isDepSoldOut = !isDepPast && dep.availableSpots <= 0;
+                            const formattedDate = formatDepartureDisplayDate(dep.dateISO, dep.dateLabel);
+                            return (
+                              <button
+                                key={dep.id}
+                                type="button"
+                                disabled={isDepPast}
+                                data-testid={`departure-option-${dep.dateISO}`}
+                                aria-pressed={isSelected}
+                                onClick={() => {
+                                  if (isDepPast) return;
+                                  setSelectedDepartureId(dep.id);
+                                  setErrors({});
+                                }}
+                                className={`text-left rounded-lg border px-3 py-2 transition-colors ${
                                   isDepPast
-                                    ? 'text-[#9AA59F]'
-                                    : isDepSoldOut
-                                    ? 'text-red-400'
+                                    ? 'border-[#F3EFE6]/10 bg-[#121715]/60 text-[#9AA59F]/70 opacity-65 cursor-not-allowed'
                                     : isSelected
-                                    ? 'text-[#3E9E6E]'
-                                    : 'text-[#9AA59F]'
+                                    ? 'border-[#D99B26] bg-[#D99B26]/15 text-[#F3EFE6]'
+                                    : 'border-[#F3EFE6]/15 bg-[#121715] text-[#9AA59F] hover:border-[#F3EFE6]/35 hover:text-[#F3EFE6]'
                                 }`}
                               >
-                                {isDepPast
-                                  ? 'Fecha realizada'
-                                  : isDepSoldOut
-                                  ? 'Agotado'
-                                  : `${dep.availableSpots} ${dep.availableSpots === 1 ? 'cupo libre' : 'cupos libres'}`}
-                              </span>
-                            </button>
-                          );
-                        })}
+                                <span className="block font-mono text-xs font-semibold text-[#F3EFE6]">
+                                  {formattedDate.dateText}
+                                </span>
+                                {formattedDate.subtitle && (
+                                  <span className="block text-[11px] text-[#9AA59F] truncate mt-0.5">
+                                    {formattedDate.subtitle}
+                                  </span>
+                                )}
+                                <span
+                                  className={`block font-mono text-[11px] mt-0.5 tabular-nums ${
+                                    isDepPast
+                                      ? 'text-[#9AA59F]'
+                                      : isDepSoldOut
+                                      ? 'text-red-500 font-bold'
+                                      : isDepClosed
+                                      ? 'text-[#EAB344]'
+                                      : isSelected
+                                      ? 'text-[#3E9E6E]'
+                                      : 'text-[#9AA59F]'
+                                  }`}
+                                >
+                                  {isDepPast
+                                    ? 'Fecha realizada'
+                                    : isDepSoldOut
+                                    ? 'CUPOS COMPLETOS'
+                                    : isDepClosed
+                                    ? `Oculto · ${dep.availableSpots} sobran`
+                                    : `${dep.availableSpots} ${dep.availableSpots === 1 ? 'cupo libre' : 'cupos libres'}`}
+                                </span>
+                              </button>
+                            );
+                          })}
                       </div>
+                    </div>
+                  )}
+
+                  {selectedDepartureClosedForPublic && isStaff && (
+                    <div className="rounded-lg border border-[#D99B26]/50 bg-[#D99B26]/10 px-3.5 py-2.5 text-xs text-[#F3EFE6]">
+                      <strong className="text-[#EAB344]">Modo oculto para el público:</strong>{' '}
+                      las inscripciones cerraron el{' '}
+                      {formatDepartureRegistrationCutoff(selectedDeparture?.dateISO) ||
+                        'mediodía (3 días antes del evento)'}
+                      . Solo cuentas con cargo asignado pueden ver los{' '}
+                      <strong>{activeAvailableSpots}</strong> cupos restantes.
                     </div>
                   )}
 
                   {noUpcomingDates ? (
                     <div className="py-6 text-center space-y-2">
                       <p className="text-sm font-semibold text-[#EAB344]">
-                        Próximamente nuevas fechas
+                        Inscripciones cerradas / Próximamente nuevas fechas
                       </p>
                       <p className="text-xs text-[#9AA59F]">
-                        Las fechas anteriores ya culminaron. Escríbenos desde Soporte Tribu para
-                        avisarte en cuanto abramos la próxima salida.
+                        Por organización logística, las inscripciones cierran 3 días antes de cada
+                        salida (ej. miércoles a mediodía para salidas de domingo). Escríbenos desde
+                        Soporte Tribu para enterarte de la próxima fecha.
                       </p>
                     </div>
                   ) : soldOut ? (
                     <div className="py-6 text-center space-y-2">
-                      <p className="text-sm font-semibold text-[#EAB344]">
-                        Cupos agotados para el {activeDateLabel}
+                      <p className="text-sm font-bold uppercase tracking-wide text-red-500">
+                        CUPOS COMPLETOS para el {activeDateLabel}
                       </p>
                       <p className="text-xs text-[#9AA59F]">
                         {bookableDepartures.length > 1

@@ -1196,15 +1196,135 @@ export function sortExpeditionsChronologically(
     .map((entry) => entry.exp);
 }
 
+export const REGISTRATION_CUTOFF_DAYS_BEFORE = 4; // e.g. Sunday - 4 days = Wednesday (leaves 3 full days before event)
+export const REGISTRATION_CUTOFF_HOUR_COT = 12; // 12:00 PM noon Colombia time (UTC-5)
+
+/**
+ * Returns the UTC timestamp (ms) when public registration closes for a departure:
+ * 4 calendar days before the event at 12:00 PM Colombia time (UTC-5, no DST),
+ * leaving 3 full days before the event.
+ * Example: Sunday 2027-01-17 -> Wednesday 2027-01-13 12:00:00-05:00 (17:00:00Z).
+ */
+export function getDepartureRegistrationCutoffMs(dateISO?: string | null): number | null {
+  const clean = String(dateISO || '').trim();
+  if (!ISO_DATE_RE.test(clean)) return null;
+  const [y, m, d] = clean.split('-').map(Number);
+  return Date.UTC(
+    y,
+    m - 1,
+    d - REGISTRATION_CUTOFF_DAYS_BEFORE,
+    REGISTRATION_CUTOFF_HOUR_COT + 5,
+    0,
+    0,
+    0
+  );
+}
+
+/**
+ * Formats the public registration cutoff in Spanish (Colombia time), e.g. "mié, 13 ene · 12:00 m.".
+ */
+export function formatDepartureRegistrationCutoff(dateISO?: string | null): string {
+  const cutoffMs = getDepartureRegistrationCutoffMs(dateISO);
+  if (cutoffMs === null) return '';
+  try {
+    const label = new Intl.DateTimeFormat('es-CO', {
+      timeZone: 'America/Bogota',
+      weekday: 'short',
+      day: '2-digit',
+      month: 'short',
+    }).format(new Date(cutoffMs));
+    return `${label} · 12:00 m.`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Returns true if public registration is closed for a departure:
+ * either the departure date is already in the past, or the current Colombia time
+ * has reached the cutoff (3 full days before the event, i.e. 4 days prior at 12:00 p.m.).
+ */
+export function isDepartureRegistrationClosed(
+  dateISO?: string | null,
+  nowMs: number = Date.now(),
+  todayISO: string = getTodayISO()
+): boolean {
+  const clean = String(dateISO || '').trim();
+  if (!clean) return false;
+  if (isDeparturePast(clean, todayISO)) return true;
+  const cutoffMs = getDepartureRegistrationCutoffMs(clean);
+  if (cutoffMs === null) return false;
+  return nowMs >= cutoffMs;
+}
+
+/**
+ * Returns true when the user holds any assigned staff/operational role
+ * (principal, sub_principal, guia, editor) and may inspect hidden post-cutoff events.
+ */
+export function hasAssignedStaffRole(
+  user?: { role?: string | null; adminRole?: string | null } | null
+): boolean {
+  if (!user) return false;
+  return user.role === 'admin' || Boolean(user.adminRole);
+}
+
+export function getOpenPublicDepartures(
+  exp: Pick<Expedition, 'departures' | 'dateISO' | 'dateLabel' | 'totalSpots' | 'availableSpots'>,
+  nowMs: number = Date.now(),
+  todayISO: string = getTodayISO()
+): ExpeditionDeparture[] {
+  return getExpeditionDepartures(exp).filter(
+    (d) => !isDepartureRegistrationClosed(d.dateISO, nowMs, todayISO)
+  );
+}
+
+function getEffectiveNowMsForToday(todayISO?: string, explicitNowMs?: number): number {
+  if (typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs)) {
+    return explicitNowMs;
+  }
+  if (todayISO && ISO_DATE_RE.test(todayISO.trim())) {
+    const [y, m, d] = todayISO.trim().split('-').map(Number);
+    // Start of given calendar day in Colombia time (UTC-5) for deterministic callers.
+    return Date.UTC(y, m - 1, d, 5, 0, 0, 0);
+  }
+  return Date.now();
+}
+
+export interface PublicSalesExpeditionsOptions {
+  nowMs?: number;
+  includeClosedForStaff?: boolean;
+}
+
 export function getPublicSalesExpeditions(
   expeditions: Expedition[],
-  todayISO: string = getTodayISO()
+  todayISO?: string,
+  options?: PublicSalesExpeditionsOptions
 ): Expedition[] {
   const safe = Array.isArray(expeditions) ? expeditions : [];
-  return sortExpeditionsChronologically(
-    safe.filter((exp) => !isExpeditionPast(exp, todayISO)),
-    todayISO
-  );
+  const effectiveToday = todayISO || getTodayISO();
+  const effectiveNowMs = getEffectiveNowMsForToday(todayISO, options?.nowMs);
+  const includeClosedForStaff = Boolean(options?.includeClosedForStaff);
+
+  if (includeClosedForStaff) {
+    return sortExpeditionsChronologically(
+      safe.filter((exp) => !isExpeditionPast(exp, effectiveToday)),
+      effectiveToday
+    );
+  }
+
+  const openOnly: Expedition[] = [];
+  for (const exp of safe) {
+    const openDepartures = getOpenPublicDepartures(exp, effectiveNowMs, effectiveToday);
+    if (openDepartures.length === 0) continue;
+    openOnly.push(
+      withActiveDepartureSummary(
+        { ...exp, departures: openDepartures },
+        effectiveToday
+      )
+    );
+  }
+
+  return sortExpeditionsChronologically(openOnly, effectiveToday);
 }
 
 export const DEFAULT_MINOR_MAX_AGE = 17;

@@ -69,9 +69,12 @@ import {
   getGuideSpecialties,
   getInquiryMessages,
   getPrimaryDeparture,
+  formatDepartureRegistrationCutoff,
   getTodayISO,
   getUserPurchaseConsentStatus,
+  hasAssignedStaffRole,
   isDeparturePast,
+  isDepartureRegistrationClosed,
   isMemberProfileLockedForDirectBooking,
   isSafeMediaUrl,
   normalizeBackgroundPatternPool,
@@ -3399,6 +3402,18 @@ async function startServer() {
     if (isDeparturePast(targetDeparture.dateISO)) {
       return res.status(400).json({
         message: 'Esta fecha de salida ya pasó. Selecciona una próxima fecha disponible.',
+      });
+    }
+
+    if (
+      isDepartureRegistrationClosed(targetDeparture.dateISO) &&
+      !hasAssignedStaffRole(sessionUser)
+    ) {
+      const cutoffText = formatDepartureRegistrationCutoff(targetDeparture.dateISO);
+      return res.status(400).json({
+        message: cutoffText
+          ? `Las inscripciones para esta salida cerraron el ${cutoffText} (3 días antes del evento por organización logística).`
+          : 'Las inscripciones para esta salida ya cerraron (3 días antes del evento por organización logística).',
       });
     }
 

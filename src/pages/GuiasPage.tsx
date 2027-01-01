@@ -22,6 +22,7 @@ import {
   getAvailableGuideSpecialties,
   getGuideSpecialties,
   getPublicSalesExpeditions,
+  hasAssignedStaffRole,
 } from '../utils/tribuLogic';
 import type {
   Expedition,
@@ -75,10 +76,11 @@ export function GuiasPage({
   const filtered = filterGuides(guides, { specialty: activeSpecialty, query });
   useMobileCardMotion(`${filtered.length}-${activeSpecialty}-${query}`);
 
+  const isStaff = hasAssignedStaffRole(currentUser);
   const guideExpeditions = selectedGuide
-    ? getPublicSalesExpeditions(expeditions).filter((e) =>
-        selectedGuide.expeditionSlugs.includes(e.slug)
-      )
+    ? getPublicSalesExpeditions(expeditions, undefined, {
+        includeClosedForStaff: isStaff,
+      }).filter((e) => selectedGuide.expeditionSlugs.includes(e.slug))
     : [];
 
   return (
